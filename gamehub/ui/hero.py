@@ -23,8 +23,9 @@ def load_texture(path: str | None) -> Gdk.Texture | None:
 class KenBurnsPicture(Gtk.Widget):
     """Draws a texture cover-fitted and slowly scaled around its center."""
 
-    def __init__(self, texture: Gdk.Texture):
-        super().__init__(hexpand=True, vexpand=True)
+    def __init__(self, texture: Gdk.Texture, animate: bool = True, contain: bool = False):
+        super().__init__(hexpand=animate, vexpand=animate)
+        self._contain = contain
         self.set_overflow(Gtk.Overflow.HIDDEN)
         self._texture = texture
         self._scale = 1.0
@@ -33,8 +34,9 @@ class KenBurnsPicture(Gtk.Widget):
             easing=Adw.Easing.EASE_IN_OUT_SINE, repeat_count=0, alternate=True,
             target=Adw.CallbackAnimationTarget.new(self._set_scale),
         )
-        self.connect("map", lambda *_: self._anim.play())
-        self.connect("unmap", lambda *_: self._anim.pause())
+        if animate:
+            self.connect("map", lambda *_: self._anim.play())
+            self.connect("unmap", lambda *_: self._anim.pause())
 
     def _set_scale(self, value: float) -> None:
         self._scale = value
@@ -48,7 +50,7 @@ class KenBurnsPicture(Gtk.Widget):
         tw, th = self._texture.get_width(), self._texture.get_height()
         if not (w and h and tw and th):
             return
-        fit = max(w / tw, h / th) * self._scale
+        fit = (min if self._contain else max)(w / tw, h / th) * self._scale
         dw, dh = tw * fit, th * fit
         snapshot.push_clip(Graphene.Rect().init(0, 0, w, h))
         snapshot.append_texture(self._texture, Graphene.Rect().init((w - dw) / 2, (h - dh) / 2, dw, dh))
@@ -65,6 +67,7 @@ class Hero(Gtk.Overlay):
     def __init__(self):
         super().__init__(hexpand=True, vexpand=True)
         self.add_css_class("hero-bg")
+        self.set_size_request(-1, 280)
         self.set_overflow(Gtk.Overflow.HIDDEN)
         self._stack = Gtk.Stack(
             transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=300,
@@ -111,23 +114,23 @@ class Hero(Gtk.Overlay):
         else:
             page.set_child(Gtk.Box(hexpand=True, vexpand=True))
 
-        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
                       halign=Gtk.Align.START, valign=Gtk.Align.END,
-                      margin_start=40, margin_bottom=36, margin_end=40)
-        if last_played:
-            eyebrow = Gtk.Label(label="Continuar jogando", xalign=0)
-            eyebrow.add_css_class("hero-eyebrow")
-            col.append(eyebrow)
+                      margin_start=32, margin_bottom=28, margin_end=32)
         logo = load_texture(game.art.logo)
         if logo is not None:
-            pic = Gtk.Picture(paintable=logo, content_fit=Gtk.ContentFit.CONTAIN,
-                              halign=Gtk.Align.START, can_shrink=True)
+            pic = KenBurnsPicture(logo, animate=False, contain=True)
             pic.set_size_request(320, 120)
+            pic.set_halign(Gtk.Align.START)
             col.append(pic)
         else:
             title = Gtk.Label(label=game.name, xalign=0, wrap=True, max_width_chars=22)
             title.add_css_class("hero-title")
             col.append(title)
+        if last_played:
+            eyebrow = Gtk.Label(label="Continuar jogando", xalign=0)
+            eyebrow.add_css_class("hero-eyebrow")
+            col.append(eyebrow)
         btn = Gtk.Button(label="Jogar", halign=Gtk.Align.START)
         btn.add_css_class("play")
         btn.connect("clicked", lambda *_: self.emit("play-requested", game.id))

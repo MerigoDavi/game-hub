@@ -5,7 +5,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, GObject, Gtk
 
-from gamehub.ui.hero import load_texture
+from gamehub.ui.hero import KenBurnsPicture, load_texture
 
 CARD_W, CARD_H = 150, 225
 SIG = (GObject.SignalFlags.RUN_FIRST, None, (str,))
@@ -69,12 +69,13 @@ class Shelf(Gtk.ScrolledWindow):
         overlay.add_css_class("card")
         overlay.set_overflow(Gtk.Overflow.HIDDEN)
         overlay.set_size_request(CARD_W, CARD_H)
+        overlay.set_halign(Gtk.Align.START)
+        overlay.set_valign(Gtk.Align.START)
         wrap.append(overlay)
 
         tex = load_texture(game.art.cover)
         if tex is not None:
-            overlay.set_child(Gtk.Picture(paintable=tex, content_fit=Gtk.ContentFit.COVER,
-                                          can_shrink=True))
+            overlay.set_child(KenBurnsPicture(tex, animate=False))
         else:
             name = Gtk.Label(label=game.name, wrap=True, justify=Gtk.Justification.CENTER,
                              margin_start=14, margin_end=14, max_width_chars=12)

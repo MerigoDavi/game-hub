@@ -10,6 +10,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk
 
 from gamehub.core.art import fetch_art
+from gamehub.core.library import Library
 from gamehub.ui.hero import Hero
 from gamehub.ui.runner import GameRunner
 from gamehub.ui.shelf import Shelf
@@ -111,12 +112,15 @@ class MainWindow(Adw.ApplicationWindow):
             import_existing = None
         if import_existing:
             try:
-                import_existing(self.cfg, self.lib, self.bottles)
+                private = Library(self.cfg.library_file)
+                private.load()
+                import_existing(self.cfg, private, self.bottles)
             except Exception as exc:
                 GLib.idle_add(self.toast, f"Falha ao importar jogos: {exc}")
         GLib.idle_add(self._after_import)
 
     def _after_import(self) -> bool:
+        self.lib.load()
         self.refresh()
         todo = [(g.id, g.name) for g in self.lib.games()
                 if g.status == "ok" and g.art.cover is None]
