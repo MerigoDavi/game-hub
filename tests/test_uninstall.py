@@ -151,3 +151,22 @@ def test_unity_save_dir_strips_whitespace(cfg):
     inst = _app_info(cfg, "  Studio ", " Game  ")
     low = cfg.drive_c / "users/steamuser/AppData/LocalLow"
     assert unity_save_dir(inst, cfg.drive_c) == low.resolve() / "Studio" / "Game"
+
+
+def test_uninstall_refuses_folder_shared_with_another_game(cfg):
+    game, lib, _ = setup(cfg)
+    inner = Path(game.install_dir) / "Nima_Data"
+    lib.add(Game(id="bad", name="Bad", bottle="Jogos", program_name="Bad",
+                 exe_path=str(inner / "x.exe"), install_dir=str(Path(game.install_dir).parent),
+                 kind="installer", uninstaller=str(Path(game.install_dir) / "unins000.exe")))
+    (Path(game.install_dir) / "unins000.exe").write_text("u")
+    lib.save()
+    calls = []
+    saves = cfg.drive_c / "users/steamuser/AppData/LocalLow/HO! Games/Am I Nima"
+    warnings = uninstall(lib.get("bad"), cfg=cfg, lib=lib, bottles=mk_bottles(cfg, calls),
+                         delete_saves=True)
+    assert saves.is_dir()
+    assert Path(game.install_dir).is_dir()
+    assert calls == []  # the other game's uninstaller is never run
+    assert any("outro jogo" in w for w in warnings)
+    assert lib.get("bad") is None and lib.get("am-i-nima") is not None

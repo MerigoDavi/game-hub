@@ -460,3 +460,42 @@ def test_stall_escalates_to_kill(cfg, lib, tmp_path, monkeypatch):
         run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None,
                     wait=lambda p: p.wait())
     assert b.proc.terminated and b.proc.killed and b.stopped == 1
+
+
+def test_fallback_never_picks_a_preexisting_game(cfg, lib, tmp_path):
+    # Critical #1: a pre-existing game next to the new one must never be registered as it
+    pf = cfg.drive_c / "Program Files (x86)"
+    obra = pf / "Obra" / "Return of the Obra Dinn"
+    mkfile(obra / "New Game.exe", b"o" * 500)  # name match + biggest: would win ranking
+    (obra / "New Game_Data").mkdir()
+    ng = pf / "NewPub" / "New Game" / "bin"
+
+    def on_run(exe, args):
+        mkfile(ng / "ng.exe", b"n" * 10)
+        mkfile(pf / "Common Files" / "Helper" / "helper.exe", b"h" * 10)
+
+    b = FakeBottles(cfg, on_run)
+    plan = plan_install(installer_src(tmp_path, b"nothing"), "New Game", cfg, lib)
+    res = run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    picked = res if isinstance(res, list) else [Path(res.exe_path)]
+    assert all(not p.is_relative_to(obra) for p in picked)
+    if not isinstance(res, list):
+        assert not Path(res.install_dir).is_relative_to(obra)
+
+
+def test_finish_refuses_folder_of_another_game(cfg, lib, tmp_path):
+    other = cfg.drive_c / "Games" / "Obra"
+    exe = mkfile(other / "Obra.exe")
+    lib.add(Game(id="obra", name="Obra", bottle="Jogos", program_name="Obra",
+                 exe_path=str(exe), install_dir=str(other), kind="installer"))
+    lib.save()
+    b = FakeBottles(cfg)
+    plan = plan_install(installer_src(tmp_path), "New", cfg, lib)
+    lib.add(Game(id=plan.game_id, name="New", bottle="Jogos", program_name="New",
+                 exe_path="", install_dir=str(plan.target_dir), kind="installer",
+                 status="installing"))
+    with pytest.raises(InstallFailed):
+        finish_install(plan, exe, cfg=cfg, lib=lib, bottles=b)
+    assert b.added == []
+    assert lib.get(plan.game_id).status == "failed"
+    assert lib.get("obra").install_dir == str(other)

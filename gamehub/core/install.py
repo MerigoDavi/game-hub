@@ -258,7 +258,8 @@ def run_install(
             ]
             if new:
                 parent = Path(os.path.commonpath([str(p.parent) for p in new]))
-                picked = pick_exe(parent, plan.name)
+                # rank only what this install created: never a game that was already there
+                picked = pick_exe(parent, plan.name, only=set(new))
         if picked is None:
             raise InstallFailed("A instalação automática não funcionou")
         if isinstance(picked, list):
@@ -295,6 +296,9 @@ def _finish_install(
     game = lib.get(plan.game_id)
     exe = Path(exe)
     install_dir = plan.target_dir if exe.is_relative_to(plan.target_dir) else exe.parent
+    other = lib.overlapping(game.id, install_dir)
+    if other is not None:
+        raise InstallFailed(f"Esse executável fica na pasta de outro jogo ({other.name})")
     bottles.add_program(game.program_name, exe)
     game.exe_path = str(exe)
     game.install_dir = str(install_dir)

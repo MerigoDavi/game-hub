@@ -485,7 +485,9 @@ class MainWindow(Adw.ApplicationWindow):
         game = self.lib.get(gid)
         if game is None or self._refuse_if_busy():
             return
-        paths = [(Path(game.install_dir), frozenset())]
+        paths = []
+        if game.install_dir and self.lib.overlapping(gid, game.install_dir) is None:
+            paths.append((Path(game.install_dir), frozenset()))
         if game.staged_installer:
             paths.append((Path(game.staged_installer), {Path(game.staged_installer)}))
         paths.append((self.cfg.art_dir / gid, frozenset()))

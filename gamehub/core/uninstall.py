@@ -70,10 +70,14 @@ def uninstall(
 ) -> list[str]:
     warnings: list[str] = []
     install_dir = Path(game.install_dir)
+    # Never touch a folder that is (or holds, or sits inside) another game's folder.
+    shared = lib.overlapping(game.id, install_dir) is not None
+    if shared:
+        warnings.append("A pasta deste jogo é de outro jogo também; ela não foi apagada.")
 
     # Resolve save dir before the folder is deleted.
     save_dir: Path | None = None
-    if delete_saves:
+    if delete_saves and not shared:
         if game.save_dir:
             save_dir = Path(game.save_dir)
         elif install_dir.exists():
@@ -82,7 +86,7 @@ def uninstall(
             except Exception:
                 save_dir = None
 
-    if game.uninstaller:
+    if game.uninstaller and not shared:
         fail = "O desinstalador do jogo falhou; removendo a pasta mesmo assim."
         try:
             if not Path(game.uninstaller).is_file():
@@ -104,8 +108,9 @@ def uninstall(
         except Exception:
             warnings.append(msg)
 
-    step("Não foi possível remover a pasta do jogo.",
-         lambda: safe_rmtree(install_dir, cfg))
+    if not shared:
+        step("Não foi possível remover a pasta do jogo.",
+             lambda: safe_rmtree(install_dir, cfg))
     if save_dir is not None:
         step("Não foi possível remover os saves do jogo.",
              lambda: safe_rmtree(save_dir, cfg, allow_save_dir=True))

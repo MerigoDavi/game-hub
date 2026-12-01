@@ -69,9 +69,14 @@ def rank_exes(folder: Path, game_name: str) -> list[tuple[Path, float]]:
     return scored
 
 
-def pick_exe(folder: Path, game_name: str) -> Path | list[Path] | None:
-    """Pick the main exe: a single Path when clear, a list of top candidates when tied, None if none."""
+def pick_exe(folder: Path, game_name: str,
+             only: set[Path] | None = None) -> Path | list[Path] | None:
+    """Pick the main exe: a single Path when clear, a list of top candidates when tied, None if none.
+
+    `only` restricts the choice to those files (e.g. the exes an installer just created)."""
     ranked = rank_exes(folder, game_name)
+    if only is not None:
+        ranked = [(p, s) for p, s in ranked if p in only]
     if not ranked:
         return None
     if len(ranked) == 1 or ranked[0][1] - ranked[1][1] >= TIE_MARGIN:
