@@ -56,33 +56,23 @@ def test_monitor_field_roundtrip(cfg):
     assert again.get("am-i-nima").monitor == 1
 
 
-from gamehub.core.monitor import monitor_choices, primary_connector
+from gamehub.core.monitor import monitor_choices, xrandr_outputs
 
-MONITORS_XML = """<monitors version="2">
-  <configuration>
-    <logicalmonitor><x>0</x><y>0</y><scale>1</scale><primary>yes</primary>
-      <monitor><monitorspec><connector>HDMI-1</connector></monitorspec></monitor></logicalmonitor>
-    <logicalmonitor><x>199</x><y>1080</y><scale>1.25</scale>
-      <monitor><monitorspec><connector>eDP-1</connector></monitorspec></monitor></logicalmonitor>
-  </configuration>
-</monitors>"""
-
-
-def test_primary_connector_matches_current_monitors():
-    laptop_only = ("<configuration><logicalmonitor><primary>yes</primary><monitor><monitorspec>"
-                   "<connector>eDP-1</connector></monitorspec></monitor></logicalmonitor>"
-                   "</configuration>")
-    xml = MONITORS_XML.replace("<configuration>", laptop_only + "<configuration>", 1)
-    assert primary_connector(xml, ["HDMI-1", "eDP-1"]) == "HDMI-1"
-    assert primary_connector(xml, ["eDP-1"]) == "eDP-1"
-    assert primary_connector("garbage", ["eDP-1"]) is None
+XRANDR = """Screen 0: minimum 16 x 16, current 3840 x 3888, maximum 32767 x 32767
+eDP-1 connected 3072x1728+398+2160 (normal left inverted right x axis y axis) 310mm x 170mm
+   3072x1728     59.97*+
+HDMI-1 connected primary 3840x2160+0+0 (normal left inverted right x axis y axis) 480mm x 260mm
+   3840x2160     59.97*+
+DP-1 disconnected (normal left inverted right x axis y axis)
+"""
 
 
-def test_choices_put_primary_first_and_label_laptop():
-    assert monitor_choices(["eDP-1", "HDMI-1"], "HDMI-1") == [
-        (1, "Monitor externo (HDMI-1)"), (2, "Tela do notebook (eDP-1)")]
+def test_xrandr_order_is_wine_order():
+    # Wine numbers monitors in RandR output order: eDP-1 = 1, HDMI-1 = 2 (verified on the real game)
+    assert xrandr_outputs(XRANDR) == ["eDP-1", "HDMI-1"]
+    assert monitor_choices(xrandr_outputs(XRANDR)) == [
+        (1, "Tela do notebook (eDP-1)"), (2, "Monitor externo (HDMI-1)")]
 
 
-def test_choices_without_primary_keep_order():
-    assert monitor_choices(["eDP-1", "DP-2"], None) == [
-        (1, "Tela do notebook (eDP-1)"), (2, "Monitor externo (DP-2)")]
+def test_xrandr_garbage():
+    assert xrandr_outputs("") == []

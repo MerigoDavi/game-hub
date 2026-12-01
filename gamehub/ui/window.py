@@ -497,19 +497,15 @@ class MainWindow(Adw.ApplicationWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def _monitor_choices(self) -> list[tuple[int, str]]:
+        """Monitors numbered the way Wine numbers them (RandR output order)."""
+        import subprocess
         try:
-            mons = Gdk.Display.get_default().get_monitors()
-            connectors = [mons.get_item(i).get_connector() or f"Monitor {i + 1}"
-                          for i in range(mons.get_n_items())]
-            try:
-                xml = (Path.home() / ".config/monitors.xml").read_text(encoding="utf-8")
-            except OSError:
-                xml = ""
-            if len(connectors) < 2:
-                return []  # nothing to choose
-            return monitor.monitor_choices(connectors, monitor.primary_connector(xml, connectors))
-        except Exception:
+            out = subprocess.run(["xrandr", "--query"], capture_output=True, text=True,
+                                 timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
             return []
+        outputs = monitor.xrandr_outputs(out)
+        return monitor.monitor_choices(outputs) if len(outputs) >= 2 else []
 
     def set_monitor(self, game_id: str, number: int) -> None:
         game = self.lib.get(game_id)

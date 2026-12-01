@@ -24,26 +24,16 @@ def launch_args(game: Game) -> list[str]:
 _LAPTOP_PREFIXES = ("eDP", "LVDS", "DSI")
 
 
-def primary_connector(monitors_xml: str, connectors: list[str]) -> str | None:
-    """Primary connector from GNOME's monitors.xml, using the configuration whose
-    monitors match the ones currently connected."""
+def xrandr_outputs(xrandr_query: str) -> list[str]:
+    """Connected outputs in `xrandr --query` order — the order Wine numbers monitors in."""
     import re
-    for conf in re.findall(r"<configuration>(.*?)</configuration>", monitors_xml, re.S):
-        found = re.findall(r"<connector>(.*?)</connector>", conf)
-        if sorted(found) != sorted(connectors):
-            continue
-        for lm in re.findall(r"<logicalmonitor>(.*?)</logicalmonitor>", conf, re.S):
-            if "<primary>yes</primary>" in lm:
-                m = re.search(r"<connector>(.*?)</connector>", lm)
-                return m.group(1) if m else None
-    return None
+    return re.findall(r"^(\S+) connected\b", xrandr_query, re.M)
 
 
-def monitor_choices(connectors: list[str], primary: str | None) -> list[tuple[int, str]]:
-    """(unity_monitor_number, label) with the primary monitor first, as Wine numbers them."""
-    ordered = sorted(connectors, key=lambda c: c != primary)
+def monitor_choices(connectors: list[str]) -> list[tuple[int, str]]:
+    """(unity_monitor_number, label), numbered in the given (Wine/RandR) order."""
     out = []
-    for i, c in enumerate(ordered, start=1):
+    for i, c in enumerate(connectors, start=1):
         kind = "Tela do notebook" if c.startswith(_LAPTOP_PREFIXES) else "Monitor externo"
         out.append((i, f"{kind} ({c})"))
     return out
