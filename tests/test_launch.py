@@ -48,3 +48,18 @@ def test_launcher_exec_line(tmp_path):
     repo = tmp_path / "my repo"
     line = launcher_exec("am-i-nima", repo)
     assert line == f'env "PYTHONPATH={repo}" python3 -m gamehub.launch am-i-nima'
+
+
+def test_launch_passes_monitor_args(cfg):
+    lib = Library(cfg.library_file)
+    d = cfg.drive_c / "Games/Am I Nima"
+    d.mkdir(parents=True)
+    (d / "UnityPlayer.dll").write_bytes(b"x")
+    lib.add(Game(id="am-i-nima", name="Am I Nima", bottle="Jogos", program_name="Am I Nima",
+                 exe_path=str(d / "Am I Nima.exe"), install_dir=str(d), kind="portable", monitor=1))
+    lib.save()
+    calls = {}
+    launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: False,
+                execvp=lambda f, argv: calls.setdefault("argv", argv), notify=lambda m: None)
+    assert calls["argv"][-7:] == ["--", "-monitor", "1", "-screen-fullscreen", "1",
+                                  "-window-mode", "borderless"]

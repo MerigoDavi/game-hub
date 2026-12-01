@@ -20,6 +20,7 @@ from gamehub.core.safety import safe_rmtree
 from gamehub.core.uninstall import uninstall
 from gamehub.ui.add_dialog import AddDialog, ArtFetch
 from gamehub.ui.hero import Hero
+from gamehub.core import monitor
 from gamehub.ui.runner import GameRunner
 from gamehub.ui.shelf import Shelf
 from gamehub.ui.uninstall_dialog import UninstallDialog
@@ -72,6 +73,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("uninstall", lambda _w, gid: self.ask_uninstall(gid))
         self.shelf.connect("remove", lambda _w, gid: self.remove_failed(gid))
         self.shelf.connect("add-requested", lambda *_: self.add_button.popup())
+        self.shelf.connect("set-monitor", lambda _w, gid, n: self.set_monitor(gid, n))
+        self.shelf.monitors = self._monitor_choices()
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         main.append(self.hero)
         main.append(self.shelf)
@@ -492,6 +495,36 @@ class MainWindow(Adw.ApplicationWindow):
             for p, staged in paths:
                 self._rm_quiet(p, staged)
         threading.Thread(target=work, daemon=True).start()
+
+    def _monitor_choices(self) -> list[tuple[int, str]]:
+        try:
+            mons = Gdk.Display.get_default().get_monitors()
+            connectors = [mons.get_item(i).get_connector() or f"Monitor {i + 1}"
+                          for i in range(mons.get_n_items())]
+            try:
+                xml = (Path.home() / ".config/monitors.xml").read_text(encoding="utf-8")
+            except OSError:
+                xml = ""
+            if len(connectors) < 2:
+                return []  # nothing to choose
+            return monitor.monitor_choices(connectors, monitor.primary_connector(xml, connectors))
+        except Exception:
+            return []
+
+    def set_monitor(self, game_id: str, number: int) -> None:
+        game = self.lib.get(game_id)
+        if game is None:
+            return
+        value = number or None
+
+        def apply() -> None:
+            g = self.lib.get(game_id)
+            if g:
+                g.monitor = value
+                self.lib.update(g)
+        self._mutate(apply, refresh=False)
+        label = dict(self.shelf.monitors).get(number, "monitor automático")
+        self.toast(f"{game.name} vai abrir em: {label}")
 
     def play(self, game_id: str) -> None:
         game = self.lib.get(game_id)

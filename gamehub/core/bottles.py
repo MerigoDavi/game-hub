@@ -56,11 +56,14 @@ class Bottles:
         with open(logs / f"{_log_name(log_name)}.log", "ab") as log:
             return self._popen(argv, stdout=log, stderr=subprocess.STDOUT)
 
-    def run_argv(self, program_name: str) -> list[str]:
-        return CLI + ["run", "-b", self.cfg.bottle, "-p", program_name]
+    def run_argv(self, program_name: str, extra_args: list[str] | tuple = ()) -> list[str]:
+        argv = CLI + ["run", "-b", self.cfg.bottle, "-p", program_name]
+        if extra_args:
+            argv += ["--", *extra_args]  # "--" so bottles-cli doesn't parse "-monitor" itself
+        return argv
 
-    def launch(self, program_name: str) -> subprocess.Popen:
-        return self._spawn(self.run_argv(program_name), program_name)
+    def launch(self, program_name: str, extra_args: list[str] | tuple = ()) -> subprocess.Popen:
+        return self._spawn(self.run_argv(program_name, extra_args), program_name)
 
     def run_exe(self, exe: Path, args: list[str]) -> subprocess.Popen:
         argv = CLI + ["run", "-b", self.cfg.bottle, "-e", str(exe)] + list(args)

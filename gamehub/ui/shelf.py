@@ -5,6 +5,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
+from gamehub.core.monitor import is_unity
 from gamehub.ui.hero import KenBurnsPicture, load_texture
 
 CARD_W, CARD_H = 150, 225
@@ -19,6 +20,7 @@ class Shelf(Gtk.ScrolledWindow):
         "uninstall": SIG,
         "remove": SIG,
         "add-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "set-monitor": (GObject.SignalFlags.RUN_FIRST, None, (str, int)),
     }
 
     def __init__(self):
@@ -31,6 +33,7 @@ class Shelf(Gtk.ScrolledWindow):
         self._selected: str | None = None
         self._progress: dict[str, str] = {}
         self._progress_labels: dict[str, Gtk.Label] = {}
+        self.monitors: list[tuple[int, str]] = []  # (unity number, label), set by the window
 
     def set_progress(self, game_id: str, text: str) -> None:
         self._progress[game_id] = text
@@ -134,6 +137,20 @@ class Shelf(Gtk.ScrolledWindow):
             act.connect("activate", lambda *_a, s=signal: self.emit(s, game.id))
             group.add_action(act)
         menu = Gio.Menu()
+        if self.monitors and is_unity(game):
+            mon = Gio.SimpleAction.new_stateful("monitor", GLib.VariantType.new("i"),
+                                                GLib.Variant("i", game.monitor or 0))
+
+            def on_monitor(action, value, gid=game.id):
+                action.set_state(value)
+                self.emit("set-monitor", gid, value.get_int32())
+            mon.connect("change-state", on_monitor)
+            group.add_action(mon)
+            sub = Gio.Menu()
+            sub.append("Automático", "card.monitor(0)")
+            for number, label in self.monitors:
+                sub.append(label, f"card.monitor({number})")
+            menu.append_submenu("Monitor", sub)
         menu.append("Trocar capa", "card.cover")
         menu.append("Desinstalar", "card.uninstall")
         btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu,

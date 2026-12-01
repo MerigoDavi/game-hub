@@ -35,6 +35,7 @@ class Game:
     save_dir: str | None = None
     status: Literal["ok", "installing", "failed"] = "ok"
     staged_installer: str | None = None
+    monitor: int | None = None  # 1-based monitor for Unity games; None = automatic
 
 
 def slugify(name: str) -> str:

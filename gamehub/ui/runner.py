@@ -6,6 +6,7 @@ from typing import Callable
 
 from gi.repository import GLib
 
+from gamehub.core.monitor import launch_args
 from gamehub.core.running import game_process_running
 
 
@@ -35,12 +36,13 @@ class GameRunner:
             return
         self.running.add(game.id)
         self.on_change()
-        threading.Thread(target=self._work, args=(game.id, game.program_name), daemon=True).start()
+        threading.Thread(target=self._work, args=(game.id, game.program_name, launch_args(game)),
+                         daemon=True).start()
 
-    def _work(self, game_id: str, program: str) -> None:
+    def _work(self, game_id: str, program: str, extra_args: list[str]) -> None:
         error = None
         try:
-            self.bottles.launch(program).wait()
+            self.bottles.launch(program, extra_args).wait()
         except Exception as exc:  # launch failure must not kill the UI
             error = str(exc)
         GLib.idle_add(self._finished, game_id, error)

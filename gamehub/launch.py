@@ -12,6 +12,7 @@ from typing import Callable
 from gamehub.config import Config, load_config
 from gamehub.core.bottles import Bottles
 from gamehub.core.library import Library
+from gamehub.core.monitor import launch_args
 from gamehub.core.running import game_process_running
 
 
@@ -40,7 +41,7 @@ def main(argv: list[str], *, cfg: Config | None = None,
     if is_running(game.exe_path, cfg):
         notify(f"{game.name} já está aberto.")
         return 0
-    cmd = Bottles(cfg).run_argv(game.program_name)
+    cmd = Bottles(cfg).run_argv(game.program_name, launch_args(game))
     execvp(cmd[0], cmd)
     return 0
 
