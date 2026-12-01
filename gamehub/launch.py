@@ -33,7 +33,11 @@ def main(argv: list[str], *, cfg: Config | None = None,
         return 2
     cfg = cfg or load_config(os.environ.get("GAMEHUB_HOME") or None)
     lib = Library(cfg.library_file)
-    lib.load()
+    try:
+        lib.load()
+    except (ValueError, TypeError, AttributeError):
+        notify("A biblioteca do Game Hub está corrompida. Abra o Game Hub para recriá-la.")
+        return 1
     game = lib.get(argv[0])
     if game is None:
         notify("Jogo não encontrado na biblioteca do Game Hub.")

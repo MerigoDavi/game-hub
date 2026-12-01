@@ -191,4 +191,18 @@ def test_uninstaller_timeout_is_killed(cfg):
     warnings = uninstall(game, cfg=cfg, lib=lib, bottles=b, delete_saves=False,
                          wait_uninstaller=wait)
     assert killed == [1]
-    assert any("falhou" in w for w in warnings)
+    assert any("ainda" in w for w in warnings)
+
+
+def test_uninstaller_timeout_keeps_folder(cfg):
+    game, lib, _ = setup(cfg)
+    unins = Path(game.install_dir) / "unins000.exe"
+    unins.write_text("u")
+    game.uninstaller = str(unins)
+
+    def wait(p):
+        raise subprocess.TimeoutExpired("unins", 600)
+    warnings = uninstall(game, cfg=cfg, lib=lib, bottles=mk_bottles(cfg), delete_saves=False,
+                         wait_uninstaller=wait)
+    assert Path(game.install_dir).is_dir()
+    assert any("ainda" in w for w in warnings)

@@ -31,6 +31,9 @@ STALL_SECONDS = 300  # no target-size change for this long => installer is stuck
 RELATED_SUFFIXES = {".bin", ".doi", ".dat", ".cab"}
 
 
+LIVE = ("ok", "installing")  # entries whose folders are really in use
+
+
 class InstallFailed(Exception):
     pass
 
@@ -65,9 +68,9 @@ def _cp(src: Path, dst: Path) -> None:
     subprocess.run(["cp", "-a", "--reflink=auto", str(src), str(dst)], check=True)
 
 
-def _unique_dir(parent: Path, name: str) -> Path:
+def _unique_dir(parent: Path, name: str, claimed: set[Path] = frozenset()) -> Path:
     cand, n = parent / name, 2
-    while cand.exists():
+    while cand.exists() or cand in claimed:
         cand = parent / f"{name} {n}"
         n += 1
     return cand
@@ -133,7 +136,9 @@ def copy_portable(src: Source, target: Path, home: Path | None = None) -> None:
 
 
 def plan_install(src: Source, name: str, cfg: Config, lib: Library) -> InstallPlan:
-    target = _unique_dir(cfg.drive_c / "Games", safe_folder_name(name))
+    # also skip folders a library entry (e.g. a leftover failed card) still claims
+    claimed = {Path(g.install_dir) for g in lib.games() if g.install_dir}
+    target = _unique_dir(cfg.drive_c / "Games", safe_folder_name(name), claimed)
     return InstallPlan(src, name, lib.unique_id(name), target)
 
 
@@ -335,7 +340,7 @@ def _finish_install(
     game = lib.get(plan.game_id)
     exe = Path(exe)
     install_dir = plan.target_dir if exe.is_relative_to(plan.target_dir) else exe.parent
-    other = lib.overlapping(game.id, install_dir)
+    other = lib.overlapping(game.id, install_dir, LIVE)
     if other is not None:
         raise InstallFailed(f"Esse executável fica na pasta de outro jogo ({other.name})")
     bottles.add_program(game.program_name, exe)

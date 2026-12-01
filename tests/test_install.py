@@ -558,3 +558,30 @@ def test_interactive_retry_success_removes_staged_copy(cfg, lib, tmp_path):
                        progress=lambda m, n: None, interactive=True)
     assert game.status == "ok" and game.staged_installer is None
     assert not staged.exists()
+
+
+def test_failed_card_does_not_block_reinstall(cfg, lib, tmp_path):
+    # Re-review N1: a leftover failed entry must not block the same game's reinstall
+    b = FakeBottles(cfg)
+    plan = plan_install(installer_src(tmp_path), "Foo Game", cfg, lib)
+    with pytest.raises(InstallFailed):
+        run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    assert lib.get(plan.game_id).status == "failed"
+    plan2 = plan_install(installer_src(tmp_path), "Foo Game", cfg, lib)
+    assert plan2.target_dir != plan.target_dir  # claimed by the failed card
+    b.on_run = lambda exe, args: mkfile(plan2.target_dir / "Foo.exe")
+    game = run_install(plan2, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    assert game.status == "ok"
+
+
+def test_finish_ignores_overlap_with_failed_entries(cfg, lib, tmp_path):
+    folder = cfg.drive_c / "Games" / "Foo"
+    exe = mkfile(folder / "Foo.exe")
+    lib.add(Game(id="old", name="Foo", bottle="Jogos", program_name="Foo", exe_path="",
+                 install_dir=str(folder), kind="installer", status="failed"))
+    plan = plan_install(installer_src(tmp_path), "Foo", cfg, lib)
+    lib.add(Game(id=plan.game_id, name="Foo", bottle="Jogos", program_name="Foo 2",
+                 exe_path="", install_dir=str(plan.target_dir), kind="installer",
+                 status="installing"))
+    game = finish_install(plan, exe, cfg=cfg, lib=lib, bottles=FakeBottles(cfg))
+    assert game.status == "ok"

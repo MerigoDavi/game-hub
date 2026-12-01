@@ -122,3 +122,14 @@ def test_generic_dir_without_a_clear_exe_is_refused(tmp_path):
     (d / "b.exe").write_bytes(b"MZ")
     with pytest.raises(ValueError, match="pasta do jogo"):
         classify(d, home=tmp_path)
+
+
+def test_symlinked_downloads_is_still_generic(tmp_path):
+    real = tmp_path / "disk2" / "Downloads"
+    real.mkdir(parents=True)
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "Downloads").symlink_to(real)
+    assert is_generic_dir(home / "Downloads", home)
+    assert is_generic_dir(real, home)
+    assert not is_generic_dir(tmp_path / "disk2", home)

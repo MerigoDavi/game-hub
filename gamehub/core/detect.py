@@ -56,7 +56,17 @@ def installer_type(exe: Path) -> Literal["inno", "nsis"] | None:
 
 
 def is_generic_dir(p: Path, home: Path) -> bool:
-    return p == home or (p.parent == home and p.name in GENERIC_DIRS)
+    """~ or a catch-all folder in it (Downloads, Desktop…), as written or after resolving
+    symlinks on either side (e.g. ~/Downloads -> /disk2/Downloads)."""
+    p, home = Path(p), Path(home)
+    generic = [home] + [home / n for n in GENERIC_DIRS]
+    if p in generic:
+        return True
+    try:
+        real = p.resolve()
+        return any(real == g.resolve() for g in generic)
+    except OSError:
+        return False
 
 
 def _exes(folder: Path) -> list[Path]:

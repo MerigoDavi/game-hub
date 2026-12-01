@@ -71,7 +71,7 @@ def uninstall(
     warnings: list[str] = []
     install_dir = Path(game.install_dir)
     # Never touch a folder that is (or holds, or sits inside) another game's folder.
-    shared = lib.overlapping(game.id, install_dir) is not None
+    shared = lib.overlapping(game.id, install_dir, ("ok", "installing")) is not None
     if shared:
         warnings.append("A pasta deste jogo é de outro jogo também; ela não foi apagada.")
 
@@ -86,6 +86,7 @@ def uninstall(
             except Exception:
                 save_dir = None
 
+    still_running = False
     if game.uninstaller and not shared:
         fail = "O desinstalador do jogo falhou; removendo a pasta mesmo assim."
         proc = None
@@ -99,8 +100,12 @@ def uninstall(
                 if wait_uninstaller(proc) != 0:
                     warnings.append(fail)
         except Exception:
-            warnings.append(fail)
-            if proc is not None:  # e.g. timed out: don't delete the folder under it
+            if proc is None:
+                warnings.append(fail)
+            else:  # e.g. timed out: it may still be running inside Wine
+                still_running = True
+                warnings.append("O desinstalador do jogo ainda está rodando; "
+                                "a pasta não foi apagada.")
                 try:
                     proc.kill()
                 except Exception:
@@ -112,7 +117,7 @@ def uninstall(
         except Exception:
             warnings.append(msg)
 
-    if not shared:
+    if not shared and not still_running:
         step("Não foi possível remover a pasta do jogo.",
              lambda: safe_rmtree(install_dir, cfg))
     if save_dir is not None:

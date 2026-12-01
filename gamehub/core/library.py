@@ -132,11 +132,15 @@ class Library:
             n += 1
         return candidate
 
-    def overlapping(self, game_id: str, folder: str | Path) -> Game | None:
-        """Another game whose folder equals, contains or sits inside `folder`."""
+    def overlapping(self, game_id: str, folder: str | Path,
+                    statuses: tuple[str, ...] | None = None) -> Game | None:
+        """Another game (optionally only with one of `statuses`) whose folder equals,
+        contains or sits inside `folder`."""
         a = Path(folder).resolve()
         for g in self._games.values():
             if g.id == game_id or not g.install_dir:
+                continue
+            if statuses is not None and g.status not in statuses:
                 continue
             b = Path(g.install_dir).resolve()
             if a == b or a.is_relative_to(b) or b.is_relative_to(a):
