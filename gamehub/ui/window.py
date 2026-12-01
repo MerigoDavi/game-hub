@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import dataclasses
+import shutil
 import threading
 from pathlib import Path
 
@@ -7,13 +9,29 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
+from gamehub.core import desktop
 from gamehub.core.art import fetch_art
-from gamehub.core.library import Library
+from gamehub.core.detect import ArchiveError, classify
+from gamehub.core.install import InstallFailed, finish_install, plan_install, run_install
+from gamehub.core.library import Game, Library
+from gamehub.core.safety import safe_rmtree
+from gamehub.core.uninstall import uninstall
+from gamehub.ui.add_dialog import AddDialog, ArtFetch
 from gamehub.ui.hero import Hero
 from gamehub.ui.runner import GameRunner
 from gamehub.ui.shelf import Shelf
+from gamehub.ui.uninstall_dialog import UninstallDialog
+
+IMAGE_EXTS = ("png", "jpg", "jpeg", "webp")
+
+
+def human_size(n: int) -> str:
+    for unit, div in (("GB", 1e9), ("MB", 1e6)):
+        if n >= div:
+            return f"{n / div:.1f} {unit}".replace(".", ",")
+    return f"{max(n, 0) // 1000} KB"
 
 
 class MainWindow(Adw.ApplicationWindow):
@@ -22,14 +40,23 @@ class MainWindow(Adw.ApplicationWindow):
         self.add_css_class("gamehub")
         self.cfg, self.lib, self.bottles = cfg, lib, bottles
         self.selected: str | None = None
-        self.runner = GameRunner(lib, bottles, self.refresh, self.toast)
+        self._busy = False  # a worker owns the library file (private copy) right now
+        self._deferred: list = []
+        self.runner = GameRunner(lib, bottles, self.refresh, self.toast, self._mutate)
 
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
         header = Adw.HeaderBar()
-        add = Gtk.Button(icon_name="list-add-symbolic", tooltip_text="Adicionar jogo")
-        add.connect("clicked", lambda *_: self.on_add())
-        header.pack_start(add)
+        add_menu = Gio.Menu()
+        add_menu.append("Escolher pasta…", "win.add-folder")
+        add_menu.append("Escolher .exe…", "win.add-exe")
+        self.add_button = Gtk.MenuButton(icon_name="list-add-symbolic", tooltip_text="Adicionar jogo",
+                                         menu_model=add_menu)
+        header.pack_start(self.add_button)
+        for name, fn in (("add-folder", self.pick_folder), ("add-exe", self.pick_exe)):
+            act = Gio.SimpleAction.new(name, None)
+            act.connect("activate", lambda *_a, f=fn: f())
+            self.add_action(act)
         menu = Gio.Menu()
         menu.append("Sobre", "app.about")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
@@ -40,10 +67,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf = Shelf()
         self.shelf.connect("select", lambda _w, gid: self.select(gid))
         self.shelf.connect("play-requested", lambda _w, gid: self.play(gid))
-        self.shelf.connect("change-cover", lambda *_: self.soon())
-        self.shelf.connect("uninstall", lambda *_: self.soon())
-        self.shelf.connect("remove", lambda *_: self.soon())
-        self.shelf.connect("add-requested", lambda *_: self.on_add())
+        self.shelf.connect("change-cover", lambda _w, gid: self.change_cover(gid))
+        self.shelf.connect("uninstall", lambda _w, gid: self.ask_uninstall(gid))
+        self.shelf.connect("remove", lambda _w, gid: self.remove_failed(gid))
+        self.shelf.connect("add-requested", lambda *_: self.add_button.popup())
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         main.append(self.hero)
         main.append(self.shelf)
@@ -54,18 +81,392 @@ class MainWindow(Adw.ApplicationWindow):
         self.stack.add_named(main, "main")
         self.stack.add_named(empty, "empty")
         self.toasts.set_child(self.stack)
-        view.set_content(self.toasts)
+        self.drop_hint = Gtk.Box(can_target=False, can_focus=False)
+        self.drop_hint.add_css_class("drop-hint")
+        zone = Gtk.Overlay(child=self.toasts)
+        zone.add_overlay(self.drop_hint)
+        view.set_content(zone)
+        drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        drop.connect("enter", self._drop_enter)
+        drop.connect("leave", lambda *_: self.drop_hint.remove_css_class("active"))
+        drop.connect("drop", self._on_drop)
+        self.add_controller(drop)
         self.set_content(view)
         self.refresh()
 
     def toast(self, text: str) -> None:
         self.toasts.add_toast(Adw.Toast(title=text))
 
-    def soon(self) -> None:
-        self.toast("Em breve")
+    # ---- library mutation gate ----------------------------------------
+    def _mutate(self, fn, refresh: bool = True) -> None:
+        """Run fn on the main thread then save; deferred while a worker owns the file."""
+        if self._busy:
+            self._deferred.append((fn, refresh))
+            return
+        fn()
+        self.lib.save()
+        if refresh:
+            self.refresh()
 
-    def on_add(self) -> None:  # Task 11 wires this
-        self.soon()
+    def _flush(self) -> None:
+        self._busy = False
+        deferred, self._deferred = self._deferred, []
+        for fn, _refresh in deferred:
+            fn()
+        if deferred:
+            self.lib.save()
+        self.refresh()
+
+    def _refuse_if_busy(self) -> bool:
+        if self._busy:
+            self.toast("Aguarde a operação atual terminar")
+        return self._busy
+
+    def _write_desktop(self, game: Game) -> None:
+        """Rewrite the .desktop entry (spawns update-desktop-database) off the main thread."""
+        snap = dataclasses.replace(game)
+        exec_line = self.bottles.desktop_exec(snap.program_name)
+
+        def work() -> None:
+            try:
+                desktop.write_entry(snap, exec_line, snap.art.cover, self.cfg.apps_dir)
+            except Exception:
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
+    # ---- add flow -------------------------------------------------------
+    def _drop_enter(self, *_):
+        self.drop_hint.add_css_class("active")
+        return Gdk.DragAction.COPY
+
+    def _on_drop(self, _target, value, _x, _y) -> bool:
+        self.drop_hint.remove_css_class("active")
+        files = value.get_files()
+        path = files[0].get_path() if files else None
+        if not path:
+            return False
+        GLib.idle_add(self.handle_path, Path(path))
+        return True
+
+    def pick_folder(self) -> None:
+        dlg = Gtk.FileDialog(title="Escolher pasta do jogo")
+        dlg.select_folder(self, None, lambda d, r: self._picked(d.select_folder_finish, r))
+
+    def pick_exe(self) -> None:
+        flt = Gtk.FileFilter(name="Executáveis (.exe)")
+        flt.add_pattern("*.exe")
+        flt.add_pattern("*.EXE")
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(flt)
+        dlg = Gtk.FileDialog(title="Escolher executável", filters=filters, default_filter=flt)
+        dlg.open(self, None, lambda d, r: self._picked(d.open_finish, r))
+
+    def _picked(self, finish, result) -> None:
+        try:
+            gfile = finish(result)
+        except GLib.Error:
+            return  # dismissed
+        if gfile and gfile.get_path():
+            self.handle_path(Path(gfile.get_path()))
+
+    def handle_path(self, path: Path) -> bool:
+        if self._refuse_if_busy():
+            return False
+        try:
+            src = classify(path)
+        except ArchiveError as exc:
+            self.toast(str(exc))
+            return False
+        except (ValueError, OSError) as exc:
+            self.toast(str(exc))
+            return False
+        planned = self.lib.unique_id(src.suggested_name)
+        fetch = ArtFetch(src.suggested_name, self.cfg.art_dir / planned)
+        AddDialog(src, fetch, lambda name, f: self._start_install(src, name, f),
+                  self._discard_art).present(self)
+        return False
+
+    def _discard_art(self, fetch: ArtFetch) -> None:
+        def clean(_res) -> None:
+            try:
+                safe_rmtree(fetch.dest, self.cfg)
+            except Exception:
+                pass
+        fetch.on_done(clean)
+
+    def _start_install(self, src, name: str, fetch: ArtFetch) -> None:
+        if self._refuse_if_busy():
+            self._discard_art(fetch)
+            return
+        plan = plan_install(src, name, self.cfg, self.lib)
+        self._run_install(plan, fetch, interactive=False)
+
+    def _set_progress(self, gid: str, text: str, size: int | None) -> bool:
+        self.shelf.set_progress(gid, f"{text} {human_size(size)}" if size else text)
+        return False
+
+    def _run_install(self, plan, fetch: ArtFetch, interactive: bool) -> None:
+        self._busy = True
+        if self.lib.get(plan.game_id) is None or interactive:
+            self.lib.add(Game(id=plan.game_id, name=plan.name, bottle=self.cfg.bottle,
+                              program_name=plan.name, exe_path="",
+                              install_dir=str(plan.target_dir), kind=plan.source.kind,
+                              status="installing"))
+        self.refresh()
+
+        def progress(text, size):
+            GLib.idle_add(self._set_progress, plan.game_id, text, size)
+
+        def work() -> None:
+            private = Library(self.cfg.library_file)
+            staged = None
+            try:
+                private.load()
+                result = run_install(plan, cfg=self.cfg, lib=private, bottles=self.bottles,
+                                     progress=progress, interactive=interactive)
+                GLib.idle_add(self._install_result, plan, fetch, result, interactive)
+            except Exception as exc:
+                g = private.get(plan.game_id)
+                staged = g.staged_installer if g else None
+                GLib.idle_add(self._install_error, plan, fetch, exc, staged, interactive)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _install_result(self, plan, fetch, result, interactive) -> bool:
+        if isinstance(result, list):
+            self._ask_exe(plan, fetch, result)
+        else:
+            self._install_ok(plan, fetch, result, interactive)
+        return False
+
+    def _install_ok(self, plan, fetch, game, interactive=False) -> None:
+        if interactive:
+            self._cleanup_retry_stage(plan)
+        self.lib.load()
+        self._flush()
+        self._apply_fetched(plan.game_id, fetch)
+        self.toast(f"{game.name} instalado")
+
+    def _install_error(self, plan, fetch, exc, staged, interactive) -> bool:
+        if isinstance(exc, InstallFailed) and not interactive:
+            self._ask_interactive(plan, fetch, staged)
+            return False
+        self.lib.load()
+        self._flush()
+        self._discard_art(fetch)
+        self.toast(f"A instalação falhou: {exc}")
+        return False
+
+    def _fail_quietly(self, fetch) -> None:
+        self.lib.load()  # on-disk status of an interrupted install is "failed"
+        self._flush()
+        self._discard_art(fetch)
+
+    def _ask_interactive(self, plan, fetch, staged: str | None) -> None:
+        dlg = Adw.AlertDialog(heading="A instalação automática não funcionou",
+                              body="Você pode abrir o instalador normal e seguir as telas.")
+        dlg.add_response("cancel", "Cancelar")
+        dlg.add_response("open", "Abrir instalador")
+        dlg.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED)
+        dlg.set_default_response("open")
+        dlg.set_close_response("cancel")
+
+        def on_response(_d, resp) -> None:
+            if resp != "open":
+                self._fail_quietly(fetch)
+                return
+            retry = plan
+            if staged and Path(staged).exists():
+                # reuse the staged copy instead of copying the installer again
+                s = plan.source
+                exe = Path(staged) / s.exe.name if Path(staged).is_dir() else Path(staged)
+                root = Path(staged) if Path(staged).is_dir() else Path(staged).parent
+                retry = dataclasses.replace(
+                    plan, source=dataclasses.replace(s, root=root, exe=exe))
+                self._retry_stage = (plan.game_id, Path(staged))
+            self._run_install(retry, fetch, interactive=True)
+        dlg.connect("response", on_response)
+        dlg.present(self)
+
+    def _cleanup_retry_stage(self, plan) -> None:
+        stage = getattr(self, "_retry_stage", None)
+        if stage and stage[0] == plan.game_id:
+            self._retry_stage = None
+            threading.Thread(target=self._rm_quiet, args=(stage[1], {stage[1]}),
+                             daemon=True).start()
+
+    def _rm_quiet(self, path: Path, staged=frozenset()) -> None:
+        try:
+            safe_rmtree(path, self.cfg, staged=staged)
+        except Exception:
+            pass
+
+    def _ask_exe(self, plan, fetch, candidates: list[Path]) -> None:
+        names = [p.name for p in candidates]
+        labels = [p.name if names.count(p.name) == 1 else str(p.relative_to(plan.target_dir))
+                  if p.is_relative_to(plan.target_dir) else str(p) for p in candidates]
+        dlg = Adw.AlertDialog(heading="Qual é o executável do jogo?")
+        dlg.add_response("cancel", "Cancelar")
+        for i, label in enumerate(labels):
+            dlg.add_response(f"c{i}", label)
+        dlg.set_close_response("cancel")
+
+        def on_response(_d, resp) -> None:
+            if not resp.startswith("c") or resp == "cancel":
+                self._fail_quietly(fetch)
+                return
+            self._finish(plan, fetch, candidates[int(resp[1:])])
+        dlg.connect("response", on_response)
+        dlg.present(self)
+
+    def _finish(self, plan, fetch, exe: Path) -> None:
+        def work() -> None:
+            private = Library(self.cfg.library_file)
+            try:
+                private.load()
+                game = finish_install(plan, exe, cfg=self.cfg, lib=private, bottles=self.bottles)
+                GLib.idle_add(self._finish_done, plan, fetch, game, None)
+            except Exception as exc:
+                GLib.idle_add(self._finish_done, plan, fetch, None, exc)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _finish_done(self, plan, fetch, game, exc) -> bool:
+        if exc is not None:
+            self._install_error(plan, fetch, exc, None, True)
+        else:
+            self._install_ok(plan, fetch, game)
+        return False
+
+    def _apply_fetched(self, gid: str, fetch: ArtFetch) -> None:
+        def apply(res) -> None:
+            appid, _name, art = res
+            dest = Path(fetch.dest)
+            target = self.cfg.art_dir / gid
+            if dest.exists() and dest.resolve() != target.resolve():
+                try:
+                    if target.exists():
+                        shutil.rmtree(target)
+                    shutil.move(str(dest), str(target))
+                    old = str(dest.resolve())
+                    new = str(target.resolve())
+                    art = type(art)(*(p.replace(old, new, 1) if p else p
+                                      for p in (art.cover, art.hero, art.logo)))
+                except OSError:
+                    pass
+            self._apply_art(gid, appid, art)
+        fetch.on_done(apply)
+
+    # ---- art ------------------------------------------------------------
+    def _apply_art(self, gid, appid, art) -> bool:
+        def apply() -> None:
+            game = self.lib.get(gid)
+            if game and (art.cover or art.hero or art.logo):
+                game.art = art
+                if game.steam_appid is None:
+                    game.steam_appid = appid
+                self.lib.update(game)
+                self._write_desktop(game)
+        self._mutate(apply)
+        return False
+
+    def change_cover(self, gid: str) -> None:
+        if self._refuse_if_busy():
+            return
+        flt = Gtk.FileFilter(name="Imagens")
+        for ext in IMAGE_EXTS:
+            flt.add_suffix(ext)
+        filters = Gio.ListStore.new(Gtk.FileFilter)
+        filters.append(flt)
+        dlg = Gtk.FileDialog(title="Escolher capa", filters=filters, default_filter=flt)
+
+        def done(d, res) -> None:
+            try:
+                gfile = d.open_finish(res)
+            except GLib.Error:
+                return
+            if gfile and gfile.get_path():
+                self._set_cover(gid, Path(gfile.get_path()))
+        dlg.open(self, None, done)
+
+    def _set_cover(self, gid: str, src: Path) -> None:
+        game = self.lib.get(gid)
+        if game is None or self._refuse_if_busy():
+            return
+        ext = src.suffix.lower().lstrip(".")
+        if ext not in IMAGE_EXTS:
+            self.toast("Formato de imagem não suportado")
+            return
+        dest = self.cfg.art_dir / gid / f"cover.{ext}"
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            old = game.art.cover
+            if src.resolve() != dest.resolve():
+                shutil.copyfile(src, dest)
+            if old and Path(old).resolve() != dest.resolve():
+                try:
+                    Path(old).unlink()
+                except OSError:
+                    pass
+        except OSError as exc:
+            self.toast(f"Não foi possível trocar a capa: {exc}")
+            return
+        game.art.cover = str(dest.resolve())
+        self._mutate(lambda: (self.lib.update(game), self._write_desktop(game)))
+
+    # ---- uninstall / remove --------------------------------------------
+    def ask_uninstall(self, gid: str) -> None:
+        game = self.lib.get(gid)
+        if game is None or self._refuse_if_busy():
+            return
+        if self.runner.is_running(gid):
+            self.toast("Feche o jogo antes de desinstalar")
+            return
+        UninstallDialog(game, lambda delete_saves: self._do_uninstall(gid, delete_saves)).present(self)
+
+    def _do_uninstall(self, gid: str, delete_saves: bool) -> None:
+        if self._refuse_if_busy():
+            return
+        self._busy = True
+        self.shelf.fade_out(gid, lambda: self._uninstall_start(gid, delete_saves))
+
+    def _uninstall_start(self, gid: str, delete_saves: bool) -> None:
+        self.lib.remove(gid)  # in memory only; the worker owns the file
+        self.refresh()
+
+        def work() -> None:
+            warnings: list[str] = []
+            try:
+                private = Library(self.cfg.library_file)
+                private.load()
+                game = private.get(gid)
+                if game is not None:
+                    warnings = uninstall(game, cfg=self.cfg, lib=private, bottles=self.bottles,
+                                         delete_saves=delete_saves)
+            except Exception as exc:
+                warnings = [f"Falha ao desinstalar: {exc}"]
+            GLib.idle_add(self._uninstall_done, warnings)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _uninstall_done(self, warnings: list[str]) -> bool:
+        self.lib.load()
+        self._flush()
+        for w in warnings:
+            self.toast(w)
+        return False
+
+    def remove_failed(self, gid: str) -> None:
+        game = self.lib.get(gid)
+        if game is None or self._refuse_if_busy():
+            return
+        paths = [(Path(game.install_dir), frozenset())]
+        if game.staged_installer:
+            paths.append((Path(game.staged_installer), {Path(game.staged_installer)}))
+        paths.append((self.cfg.art_dir / gid, frozenset()))
+        self._mutate(lambda: self.lib.remove(gid))
+
+        def work() -> None:
+            for p, staged in paths:
+                self._rm_quiet(p, staged)
+        threading.Thread(target=work, daemon=True).start()
 
     def play(self, game_id: str) -> None:
         game = self.lib.get(game_id)
@@ -103,6 +504,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     # ---- startup work -------------------------------------------------
     def start_background(self) -> None:
+        self._busy = True  # the import worker owns the library file
         threading.Thread(target=self._import_worker, daemon=True).start()
 
     def _import_worker(self) -> None:
@@ -120,8 +522,9 @@ class MainWindow(Adw.ApplicationWindow):
         GLib.idle_add(self._after_import)
 
     def _after_import(self) -> bool:
+        self._busy = False
         self.lib.load()
-        self.refresh()
+        self._flush()
         todo = [(g.id, g.name) for g in self.lib.games()
                 if g.status == "ok" and g.art.cover is None]
         if todo:
@@ -132,14 +535,3 @@ class MainWindow(Adw.ApplicationWindow):
         for gid, name in todo:
             appid, _steam_name, art = fetch_art(name, self.cfg.art_dir / gid)
             GLib.idle_add(self._apply_art, gid, appid, art)
-
-    def _apply_art(self, gid, appid, art) -> bool:
-        game = self.lib.get(gid)
-        if game and art.cover:
-            game.art = art
-            if game.steam_appid is None:
-                game.steam_appid = appid
-            self.lib.update(game)
-            self.lib.save()
-            self.refresh()
-        return False

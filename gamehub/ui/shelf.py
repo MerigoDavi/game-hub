@@ -3,7 +3,7 @@ from __future__ import annotations
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, GObject, Gtk
+from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
 from gamehub.ui.hero import KenBurnsPicture, load_texture
 
@@ -29,6 +29,35 @@ class Shelf(Gtk.ScrolledWindow):
         self.set_child(self._box)
         self._cards: dict[str, Gtk.Widget] = {}
         self._selected: str | None = None
+        self._progress: dict[str, str] = {}
+        self._progress_labels: dict[str, Gtk.Label] = {}
+
+    def set_progress(self, game_id: str, text: str) -> None:
+        self._progress[game_id] = text
+        label = self._progress_labels.get(game_id)
+        if label is not None:
+            label.set_label(text)
+
+    def fade_out(self, game_id: str, on_done) -> None:
+        card = self._cards.get(game_id)
+        if card is None:
+            on_done()
+            return
+        card.set_sensitive(False)
+        anim = Adw.TimedAnimation(
+            widget=card, value_from=1.0, value_to=0.0, duration=250,
+            target=Adw.CallbackAnimationTarget.new(card.set_opacity))
+        self._anim = anim  # keep alive until it finishes
+        fired = []
+
+        def finish(*_):
+            if not fired:  # frame clock may be stalled; the timeout is a fallback
+                fired.append(1)
+                on_done()
+            return False
+        anim.connect("done", finish)
+        GLib.timeout_add(500, finish)
+        anim.play()
 
     def set_games(self, games, selected: str | None) -> None:
         child = self._box.get_first_child()
@@ -37,6 +66,7 @@ class Shelf(Gtk.ScrolledWindow):
             self._box.remove(child)
             child = nxt
         self._cards = {}
+        self._progress_labels = {}
         for game in games:
             card = self._make_card(game)
             self._cards[game.id] = card
@@ -123,7 +153,10 @@ class Shelf(Gtk.ScrolledWindow):
         box.append(inner)
         if game.status == "installing":
             inner.append(Gtk.Spinner(spinning=True))
-            inner.append(Gtk.Label(label="Instalando…", css_classes=["caption"]))
+            label = Gtk.Label(label=self._progress.get(game.id, "Instalando…"),
+                              css_classes=["caption"])
+            self._progress_labels[game.id] = label
+            inner.append(label)
         else:
             inner.append(Gtk.Label(label="Falhou", css_classes=["caption-heading"]))
             btn = Gtk.Button(label="Remover", css_classes=["pill"])

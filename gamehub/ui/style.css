@@ -75,3 +75,12 @@ button.play:disabled { background: alpha(#e8e3d3, 0.25); color: alpha(#f2f0e8, 0
   transition: border-color 200ms ease, color 200ms ease;
 }
 .card-add:hover { border-color: alpha(#e8e3d3, 0.7); color: #e8e3d3; }
+
+.drop-hint {
+  border: 3px solid transparent;
+  border-radius: 12px;
+  margin: 6px;
+  background: transparent;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.drop-hint.active { border-color: alpha(#e8e3d3, 0.55); background: alpha(#e8e3d3, 0.05); }
