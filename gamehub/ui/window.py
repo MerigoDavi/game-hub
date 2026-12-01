@@ -14,7 +14,8 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from gamehub.core import desktop
 from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
-from gamehub.core.install import InstallFailed, finish_install, plan_install, run_install
+from gamehub.core.install import (InstallFailed, finish_install, plan_install, retry_plan,
+                                  run_install)
 from gamehub.core.library import Game, Library
 from gamehub.core.running import windows_program_running
 from gamehub.core.safety import safe_rmtree
@@ -274,12 +275,10 @@ class MainWindow(Adw.ApplicationWindow):
         if isinstance(result, list):
             self._ask_exe(plan, fetch, result)
         else:
-            self._install_ok(plan, fetch, result, interactive)
+            self._install_ok(plan, fetch, result)
         return False
 
-    def _install_ok(self, plan, fetch, game, interactive=False) -> None:
-        if interactive:
-            self._cleanup_retry_stage(plan)
+    def _install_ok(self, plan, fetch, game) -> None:
         self._reload_and_flush()
         self._apply_fetched(plan.game_id, fetch)
         self.toast(f"{game.name} instalado")
@@ -314,25 +313,10 @@ class MainWindow(Adw.ApplicationWindow):
             if resp != "open" or self._refuse_if_game_running("instalar"):
                 self._fail_quietly(fetch)
                 return
-            retry = plan
-            if staged and Path(staged).exists():
-                # reuse the staged copy instead of copying the installer again
-                s = plan.source
-                exe = Path(staged) / s.exe.name if Path(staged).is_dir() else Path(staged)
-                root = Path(staged) if Path(staged).is_dir() else Path(staged).parent
-                retry = dataclasses.replace(
-                    plan, source=dataclasses.replace(s, root=root, exe=exe))
-                self._retry_stage = (plan.game_id, Path(staged))
-            self._run_install(retry, fetch, interactive=True)
+            # reuse (and keep tracking) the staged copy; finishing deletes it
+            self._run_install(retry_plan(plan, staged), fetch, interactive=True)
         dlg.connect("response", on_response)
         dlg.present(self)
-
-    def _cleanup_retry_stage(self, plan) -> None:
-        stage = getattr(self, "_retry_stage", None)
-        if stage and stage[0] == plan.game_id:
-            self._retry_stage = None
-            threading.Thread(target=self._rm_quiet, args=(stage[1], {stage[1]}),
-                             daemon=True).start()
 
     def _rm_quiet(self, path: Path, staged=frozenset()) -> None:
         try:

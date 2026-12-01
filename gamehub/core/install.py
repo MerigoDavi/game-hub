@@ -5,7 +5,7 @@ import os
 import subprocess
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Literal
@@ -41,6 +41,18 @@ class InstallPlan:
     name: str
     game_id: str
     target_dir: Path
+    staged: Path | None = None  # the hub's own copy of the installer, from an earlier try
+
+
+def retry_plan(plan: InstallPlan, staged: str | Path | None) -> InstallPlan:
+    """Plan for the interactive retry: reuse (and keep tracking) the staged copy."""
+    if not staged or not Path(staged).exists():
+        return plan
+    staged = Path(staged)
+    s = plan.source
+    exe = staged / Path(s.exe).name if staged.is_dir() else staged
+    root = staged if staged.is_dir() else staged.parent
+    return replace(plan, source=replace(s, root=root, exe=exe), staged=staged)
 
 
 def silent_args(kind: Literal["inno", "nsis"], target_win: str) -> list[str]:
@@ -260,7 +272,8 @@ def run_install(
         before: set[Path] = set()
         if src.kind == "installer":
             staged_exe, copy = stage_installer(src, cfg)
-            game.staged_installer = str(copy) if copy else None
+            known = copy or plan.staged
+            game.staged_installer = str(known) if known else None
             lib.save()
             args: list[str] = []
             if not interactive:

@@ -529,3 +529,32 @@ def test_portable_generic_dir_without_exe_fails(cfg, lib, tmp_path):
         run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
                     progress=lambda m, n: None, home=home)
     assert not plan.target_dir.exists()
+
+
+def test_interactive_retry_keeps_tracking_the_staged_copy(cfg, lib, tmp_path):
+    # Important #5: if the retry fails too, "Remover" must still know the hub's copy
+    b = FakeBottles(cfg)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    with pytest.raises(InstallFailed):
+        run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    staged = Path(lib.get(plan.game_id).staged_installer)
+    retry = inst.retry_plan(plan, staged)
+    assert retry.source.root == staged and retry.source.exe == staged / "setup.exe"
+    with pytest.raises(InstallFailed):
+        run_install(retry, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None,
+                    interactive=True)
+    assert lib.get(plan.game_id).staged_installer == str(staged)
+    assert staged.exists()
+
+
+def test_interactive_retry_success_removes_staged_copy(cfg, lib, tmp_path):
+    b = FakeBottles(cfg)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    with pytest.raises(InstallFailed):
+        run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    staged = Path(lib.get(plan.game_id).staged_installer)
+    b.on_run = lambda exe, args: mkfile(plan.target_dir / "Obra.exe")
+    game = run_install(inst.retry_plan(plan, staged), cfg=cfg, lib=lib, bottles=b,
+                       progress=lambda m, n: None, interactive=True)
+    assert game.status == "ok" and game.staged_installer is None
+    assert not staged.exists()
