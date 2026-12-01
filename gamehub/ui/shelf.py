@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gio, GObject, Gtk
+
+from gamehub.ui.hero import load_texture
+
+CARD_W, CARD_H = 150, 225
+SIG = (GObject.SignalFlags.RUN_FIRST, None, (str,))
+
+
+class Shelf(Gtk.ScrolledWindow):
+    __gsignals__ = {
+        "select": SIG,
+        "play-requested": SIG,
+        "change-cover": SIG,
+        "uninstall": SIG,
+        "remove": SIG,
+        "add-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+    }
+
+    def __init__(self):
+        super().__init__(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                         vscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
+        self._box = Gtk.Box(spacing=16)
+        self._box.add_css_class("shelf")
+        self.set_child(self._box)
+        self._cards: dict[str, Gtk.Widget] = {}
+        self._selected: str | None = None
+
+    def set_games(self, games, selected: str | None) -> None:
+        child = self._box.get_first_child()
+        while child is not None:
+            nxt = child.get_next_sibling()
+            self._box.remove(child)
+            child = nxt
+        self._cards = {}
+        for game in games:
+            card = self._make_card(game)
+            self._cards[game.id] = card
+            self._box.append(card)
+        self._box.append(self._make_add())
+        self.select(selected, emit=False)
+
+    def select(self, game_id: str | None, emit: bool = True) -> None:
+        if self._selected in self._cards:
+            self._cards[self._selected].remove_css_class("selected")
+        self._selected = game_id
+        if game_id in self._cards:
+            self._cards[game_id].add_css_class("selected")
+        if emit and game_id:
+            self.emit("select", game_id)
+
+    def _make_add(self) -> Gtk.Widget:
+        btn = Gtk.Button(valign=Gtk.Align.START, margin_top=6)
+        btn.add_css_class("card-add")
+        btn.set_size_request(CARD_W, CARD_H)
+        label = Gtk.Label(label="+ Adicionar")
+        btn.set_child(label)
+        btn.connect("clicked", lambda *_: self.emit("add-requested"))
+        return btn
+
+    def _make_card(self, game) -> Gtk.Widget:
+        wrap = Gtk.Box(valign=Gtk.Align.START, margin_top=6)
+        wrap.add_css_class("card-wrap")
+        overlay = Gtk.Overlay()
+        overlay.add_css_class("card")
+        overlay.set_overflow(Gtk.Overflow.HIDDEN)
+        overlay.set_size_request(CARD_W, CARD_H)
+        wrap.append(overlay)
+
+        tex = load_texture(game.art.cover)
+        if tex is not None:
+            overlay.set_child(Gtk.Picture(paintable=tex, content_fit=Gtk.ContentFit.COVER,
+                                          can_shrink=True))
+        else:
+            name = Gtk.Label(label=game.name, wrap=True, justify=Gtk.Justification.CENTER,
+                             margin_start=14, margin_end=14, max_width_chars=12)
+            name.add_css_class("card-name")
+            overlay.set_child(name)
+
+        if game.status == "ok":
+            click = Gtk.GestureClick()
+            click.connect("released", lambda *_: self.select(game.id))
+            overlay.add_controller(click)
+            play = Gtk.Button(icon_name="media-playback-start-symbolic",
+                              halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            play.add_css_class("card-play")
+            play.add_css_class("circular")
+            play.connect("clicked", lambda *_: self.emit("play-requested", game.id))
+            overlay.add_overlay(play)
+            overlay.add_overlay(self._make_menu(game))
+        else:
+            overlay.add_overlay(self._make_status(game))
+        return wrap
+
+    def _make_menu(self, game) -> Gtk.Widget:
+        group = Gio.SimpleActionGroup()
+        for action, signal in (("cover", "change-cover"), ("uninstall", "uninstall")):
+            act = Gio.SimpleAction.new(action, None)
+            act.connect("activate", lambda *_a, s=signal: self.emit(s, game.id))
+            group.add_action(act)
+        menu = Gio.Menu()
+        menu.append("Trocar capa", "card.cover")
+        menu.append("Desinstalar", "card.uninstall")
+        btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu,
+                             halign=Gtk.Align.END, valign=Gtk.Align.START,
+                             margin_top=6, margin_end=6)
+        btn.add_css_class("card-menu")
+        btn.add_css_class("circular")
+        btn.insert_action_group("card", group)
+        return btn
+
+    def _make_status(self, game) -> Gtk.Widget:
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, valign=Gtk.Align.END,
+                      margin_bottom=0)
+        box.add_css_class("card-status")
+        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12,
+                        margin_bottom=12, margin_start=10, margin_end=10)
+        box.append(inner)
+        if game.status == "installing":
+            inner.append(Gtk.Spinner(spinning=True))
+            inner.append(Gtk.Label(label="Instalando…", css_classes=["caption"]))
+        else:
+            inner.append(Gtk.Label(label="Falhou", css_classes=["caption-heading"]))
+            btn = Gtk.Button(label="Remover", css_classes=["pill"])
+            btn.connect("clicked", lambda *_: self.emit("remove", game.id))
+            inner.append(btn)
+        return box

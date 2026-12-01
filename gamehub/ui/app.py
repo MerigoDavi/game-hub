@@ -1,0 +1,50 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, Gtk
+
+from gamehub.config import load_config
+from gamehub.core.bottles import Bottles
+from gamehub.core.library import Library
+from gamehub.ui.window import MainWindow
+
+
+class GameHubApp(Adw.Application):
+    def __init__(self, home: str | Path | None = None):
+        super().__init__(application_id="io.github.gamehub")
+        self.home = home
+        self.window: MainWindow | None = None
+
+    def do_startup(self):
+        Adw.Application.do_startup(self)
+        Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        css = Gtk.CssProvider()
+        css.load_from_path(str(Path(__file__).with_name("style.css")))
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        about = Gio.SimpleAction.new("about", None)
+        about.connect("activate", self._about)
+        self.add_action(about)
+
+    def do_activate(self):
+        if self.window is None:
+            cfg = load_config(Path(self.home) if self.home else None)
+            lib = Library(cfg.library_file)
+            lib.load()
+            self.window = MainWindow(self, cfg, lib, Bottles(cfg))
+            self.window.start_background()
+        self.window.present()
+
+    def _about(self, *_):
+        Adw.AboutDialog(application_name="Game Hub", application_icon="input-gaming-symbolic",
+                        version="0.1.0", developer_name="Game Hub").present(self.window)
+
+
+def main(home: str | Path | None = None) -> int:
+    return GameHubApp(home).run(sys.argv[:1])
