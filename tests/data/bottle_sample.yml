@@ -1,0 +1,21 @@
+Name: Jogos
+Runner: sys-wine-11.0
+Environment_Variables:
+    WINE_LARGE_ADDRESS_AWARE: '1'
+External_Programs:
+    5a6c2486-c701-455d-92c3-77395f009c2f:
+        arguments: ''
+        dxvk: true
+        executable: Am I Nima.exe
+        folder: /bottles/Jogos/drive_c/Games/Am I Nima
+        icon: ''
+        id: 5a6c2486-c701-455d-92c3-77395f009c2f
+        name: Am I Nima
+        path: /bottles/Jogos/drive_c/Games/Am I Nima/Am I Nima.exe
+        vkd3d: true
+    8fef38df-6b39-48b5-9a83-49a601dbb314:
+        executable: ObraDinn.exe
+        folder: /bottles/Jogos/drive_c/Program Files (x86)/DODI-Repacks/Return of the Obra Dinn
+        name: Return of the Obra Dinn
+        path: /bottles/Jogos/drive_c/Program Files (x86)/DODI-Repacks/Return of the Obra Dinn/ObraDinn.exe
+Windows: win10
