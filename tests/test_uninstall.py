@@ -1,3 +1,4 @@
+import pytest
 import shutil
 import subprocess
 from pathlib import Path
@@ -125,3 +126,28 @@ def test_uninstall_unsafe_dir_continues(cfg, tmp_path):
     assert w and outside.exists()
     assert lib.games() == []
     assert not (cfg.apps_dir / "gamehub-am-i-nima.desktop").exists()
+
+
+def _app_info(cfg, company, product):
+    inst = cfg.drive_c / "Games/Evil"
+    data = inst / "Evil_Data"
+    data.mkdir(parents=True)
+    (data / "app.info").write_text(f"{company}\n{product}\n", encoding="utf-8")
+    (cfg.drive_c / "users/steamuser/AppData/LocalLow").mkdir(parents=True)
+    return inst
+
+
+@pytest.mark.parametrize("company,product", [
+    ("..", "x"), ("ok", "../../x"), ("C:", "x"), ("/etc", "x"), ("ok", "/etc"),
+    (".", "x"), ("ok", ".."), ("a\\b", "x"), ("ok", "a/b"), ("ok", "C:\\x"),
+    ("a\x00b", "x"),
+])
+def test_unity_save_dir_rejects_traversal(cfg, company, product):
+    inst = _app_info(cfg, company, product)
+    assert unity_save_dir(inst, cfg.drive_c) is None
+
+
+def test_unity_save_dir_strips_whitespace(cfg):
+    inst = _app_info(cfg, "  Studio ", " Game  ")
+    low = cfg.drive_c / "users/steamuser/AppData/LocalLow"
+    assert unity_save_dir(inst, cfg.drive_c) == low.resolve() / "Studio" / "Game"

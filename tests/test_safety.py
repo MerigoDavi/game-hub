@@ -93,7 +93,8 @@ def test_save_dir_needs_flag(cfg):
         safe_rmtree(low, cfg, allow_save_dir=True)
     safe_rmtree(d, cfg, allow_save_dir=True)
     assert not d.exists()
-    safe_rmtree(low / "HO! Games", cfg, allow_save_dir=True)
+    with pytest.raises(UnsafeDelete):
+        safe_rmtree(low / "HO! Games", cfg, allow_save_dir=True)
 
 
 def test_save_dir_flag_does_not_allow_other_appdata(cfg):
@@ -131,3 +132,25 @@ def test_staged_must_be_inside_installers(cfg, tmp_path):
         safe_rmtree(outside, cfg, staged={outside})
     with pytest.raises(UnsafeDelete):
         safe_rmtree(cfg.installers_dir, cfg, staged={cfg.installers_dir})
+
+
+def test_save_dir_needs_company_and_product(cfg):
+    low = cfg.drive_c / "users/bob/AppData/LocalLow"
+    company = low / "Studio"
+    product = company / "Game"
+    product.mkdir(parents=True)
+    with pytest.raises(UnsafeDelete):
+        safe_rmtree(company, cfg, allow_save_dir=True)
+    assert company.exists()
+    safe_rmtree(product, cfg, allow_save_dir=True)
+    assert not product.exists()
+
+
+def test_windows_guard_even_if_data_dir_contains_drive_c(cfg):
+    import dataclasses
+    w = cfg.drive_c / "windows/system32"
+    w.mkdir(parents=True)
+    bad = dataclasses.replace(cfg, data_dir=cfg.drive_c.parent)
+    with pytest.raises(UnsafeDelete):
+        safe_rmtree(w, bad)
+    assert w.exists()

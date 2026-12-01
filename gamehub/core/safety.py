@@ -25,10 +25,10 @@ def _allowed_in_drive_c(real: Path, drive_c: Path, allow_save_dir: bool) -> bool
     if top == "windows":
         return False
     if top == "users":
-        # users/<user>/AppData/LocalLow/<company>[/...]
+        # users/<user>/AppData/LocalLow/<company>/<product>[/...]
         return (
             allow_save_dir
-            and len(parts) >= 5
+            and len(parts) >= 6
             and parts[2].lower() == "appdata"
             and parts[3].lower() == "locallow"
         )
@@ -47,6 +47,9 @@ def safe_rmtree(
     drive_c = cfg.drive_c.resolve()
     data_dir = cfg.data_dir.resolve()
     installers = cfg.installers_dir.resolve()
+
+    if real.is_relative_to(drive_c / "windows"):
+        raise UnsafeDelete(f"refusing to delete {path} (inside windows/)")
 
     allowed = (
         _allowed_in_drive_c(real, drive_c, allow_save_dir)

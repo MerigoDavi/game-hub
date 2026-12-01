@@ -13,6 +13,14 @@ from gamehub.core.safety import safe_rmtree
 INNO_ARGS = ["/VERYSILENT", "/SUPPRESSMSGBOXES"]
 
 
+def _safe_component(name: str) -> bool:
+    if not name or name in (".", ".."):
+        return False
+    if any(c in name for c in ("/", "\\", "\0", ":")):
+        return False
+    return not Path(name).is_absolute()
+
+
 def unity_save_dir(install_dir: Path, drive_c: Path) -> Path | None:
     install_dir = Path(install_dir)
     try:
@@ -28,7 +36,9 @@ def unity_save_dir(install_dir: Path, drive_c: Path) -> Path | None:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     if len(lines) < 2:
         return None
-    company, product = lines[0], lines[1]
+    company, product = lines[0].strip(), lines[1].strip()
+    if not (_safe_component(company) and _safe_component(product)):
+        return None
     try:
         users = sorted(
             p for p in (Path(drive_c) / "users").iterdir()
@@ -38,7 +48,15 @@ def unity_save_dir(install_dir: Path, drive_c: Path) -> Path | None:
         return None
     if not users:
         return None
-    return users[0] / "AppData" / "LocalLow" / company / product
+    locallow = users[0] / "AppData" / "LocalLow"
+    path = locallow / company / product
+    try:
+        rel = path.resolve().relative_to(locallow.resolve())
+    except (OSError, ValueError):
+        return None
+    if len(rel.parts) != 2:
+        return None
+    return path
 
 
 def uninstall(
