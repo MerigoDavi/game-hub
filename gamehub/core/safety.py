@@ -35,6 +35,14 @@ def _allowed_in_drive_c(real: Path, drive_c: Path, allow_save_dir: bool) -> bool
     return True
 
 
+def _own_path(p: Path) -> Path:
+    """Where p itself lives: a symlink is not followed, only its parent is resolved."""
+    p = Path(p)
+    if p.is_symlink():
+        return p.parent.resolve() / p.name
+    return p.resolve()
+
+
 def safe_rmtree(
     path: Path,
     cfg: Config,
@@ -43,7 +51,8 @@ def safe_rmtree(
     staged: set[Path] | frozenset[Path] = frozenset(),
 ) -> None:
     path = Path(path)
-    real = path.resolve()
+    is_link = path.is_symlink()
+    real = _own_path(path)  # never follow a symlink: judge (and delete) the link itself
     drive_c = cfg.drive_c.resolve()
     data_dir = cfg.data_dir.resolve()
     installers = cfg.installers_dir.resolve()
@@ -55,13 +64,16 @@ def safe_rmtree(
         _allowed_in_drive_c(real, drive_c, allow_save_dir)
         or _inside(real, data_dir)
         or (
-            any(real == Path(s).resolve() for s in staged)
+            any(real == _own_path(Path(s)) for s in staged)
             and _inside(real, installers)
         )
     )
     if not allowed:
         raise UnsafeDelete(f"refusing to delete {path} (resolves to {real})")
 
+    if is_link:
+        real.unlink()
+        return
     if not real.exists():
         return
     if real.is_dir():

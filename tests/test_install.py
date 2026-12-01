@@ -107,6 +107,32 @@ def test_stage_already_in_installers_dir(cfg):
     assert (staged_exe, copy) == (exe, None)
 
 
+def test_stage_symlinked_source_in_installers_dir_is_already_staged(cfg, tmp_path):
+    original = cfg.installers_dir / "Obra"
+    exe = mkfile(original / "setup.exe")
+    dl = tmp_path / "home" / "Downloads"
+    dl.mkdir(parents=True)
+    link = dl / "Obra"
+    link.symlink_to(original)
+    src = Source("installer", link, link / "setup.exe", "Obra")
+    staged_exe, copy = stage_installer(src, cfg, home=tmp_path / "home")
+    assert copy is None
+    assert staged_exe.resolve() == exe.resolve()
+    assert sorted(p.name for p in cfg.installers_dir.iterdir()) == ["Obra"]
+
+
+def test_stage_symlinked_source_elsewhere_copies_real_dir(cfg, tmp_path):
+    real = tmp_path / "elsewhere" / "Obra"
+    mkfile(real / "setup.exe")
+    link = tmp_path / "home" / "Obra"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(real)
+    src = Source("installer", link, link / "setup.exe", "Obra")
+    staged_exe, copy = stage_installer(src, cfg, home=tmp_path / "home")
+    assert copy is not None and copy.is_dir() and not copy.is_symlink()
+    assert (copy / "setup.exe").is_file()
+
+
 def test_plan_install_unique(cfg, lib):
     src = Source("portable", Path("/nope"), None, "X")
     p = plan_install(src, "Am: I Nima", cfg, lib)

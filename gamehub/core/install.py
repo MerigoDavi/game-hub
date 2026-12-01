@@ -65,8 +65,11 @@ def stage_installer(
     src: Source, cfg: Config, home: Path | None = None
 ) -> tuple[Path, Path | None]:
     home = Path.home() if home is None else Path(home)
-    root, exe = Path(src.root), Path(src.exe)
-    if root.is_relative_to(cfg.installers_dir):
+    # Resolve first: a symlinked source must be judged (and copied) by what it is.
+    root = Path(src.root).resolve()
+    exe = Path(src.exe)
+    exe = exe.parent.resolve() / exe.name
+    if root.is_relative_to(Path(cfg.installers_dir).resolve()):
         return exe, None
     cfg.installers_dir.mkdir(parents=True, exist_ok=True)
     generic = is_generic_dir(root, home)

@@ -35,16 +35,39 @@ def test_refuses_windows_and_users_subtrees(cfg):
         assert p.exists()
 
 
-def test_refuses_symlink_escape(cfg, tmp_path):
+def test_symlink_in_drive_c_only_link_removed(cfg, tmp_path):
+    # was test_refuses_symlink_escape: a link inside drive_c is now unlinked (never followed)
     precious = tmp_path / "precious"
     precious.mkdir()
     (precious / "f").write_text("x")
     (cfg.drive_c / "Games").mkdir()
     evil = cfg.drive_c / "Games/evil"
     evil.symlink_to(precious)
-    with pytest.raises(UnsafeDelete):
-        safe_rmtree(evil, cfg)
+    safe_rmtree(evil, cfg)
+    assert not evil.is_symlink()
     assert (precious / "f").exists()
+
+
+def test_symlink_outside_allow_list_refused(cfg, tmp_path):
+    precious = tmp_path / "precious"
+    precious.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(precious)
+    with pytest.raises(UnsafeDelete):
+        safe_rmtree(link, cfg)
+    assert link.is_symlink() and precious.exists()
+
+
+def test_staged_symlink_to_original_removes_only_link(cfg):
+    cfg.installers_dir.mkdir(parents=True)
+    original = cfg.installers_dir / "Obra"
+    original.mkdir()
+    (original / "setup.exe").write_text("x")
+    link = cfg.installers_dir / "Obra 2"
+    link.symlink_to(original)
+    safe_rmtree(link, cfg, staged={link})
+    assert not link.is_symlink() and not link.exists()
+    assert (original / "setup.exe").is_file()
 
 
 def test_refuses_dotdot_escape(cfg, tmp_path):
