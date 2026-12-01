@@ -22,6 +22,7 @@ class Shelf(Gtk.ScrolledWindow):
         "add-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "set-monitor": (GObject.SignalFlags.RUN_FIRST, None, (str, int)),
         "force-play": SIG,
+        "cancel-queued": SIG,
     }
 
     def __init__(self):
@@ -35,6 +36,7 @@ class Shelf(Gtk.ScrolledWindow):
         self._progress: dict[str, str] = {}
         self._progress_labels: dict[str, Gtk.Label] = {}
         self.monitors: list[tuple[int, str]] = []  # (unity number, label), set by the window
+        self.play_blocked = False  # set by the window while an install runs
 
     def set_progress(self, game_id: str, text: str) -> None:
         self._progress[game_id] = text
@@ -125,6 +127,9 @@ class Shelf(Gtk.ScrolledWindow):
             play.add_css_class("card-play")
             play.add_css_class("circular")
             play.connect("clicked", lambda *_: self.emit("play-requested", game.id))
+            if self.play_blocked:
+                play.set_sensitive(False)
+                play.set_tooltip_text("Aguarde a instalação terminar")
             overlay.add_overlay(play)
             overlay.add_overlay(self._make_menu(game))
         else:
@@ -171,7 +176,12 @@ class Shelf(Gtk.ScrolledWindow):
         inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12,
                         margin_bottom=12, margin_start=10, margin_end=10)
         box.append(inner)
-        if game.status == "installing":
+        if game.status == "queued":
+            inner.append(Gtk.Label(label="Na fila", css_classes=["caption-heading"]))
+            btn = Gtk.Button(label="Cancelar", css_classes=["pill"])
+            btn.connect("clicked", lambda *_: self.emit("cancel-queued", game.id))
+            inner.append(btn)
+        elif game.status == "installing":
             inner.append(Gtk.Spinner(spinning=True))
             label = Gtk.Label(label=self._progress.get(game.id, "Instalando…"),
                               css_classes=["caption"])

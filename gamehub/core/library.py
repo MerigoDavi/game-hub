@@ -33,7 +33,7 @@ class Game:
     last_played: str | None = None
     size_bytes: int = 0
     save_dir: str | None = None
-    status: Literal["ok", "installing", "failed"] = "ok"
+    status: Literal["ok", "installing", "failed", "queued"] = "ok"  # queued: shelf only
     staged_installer: str | None = None
     monitor: int | None = None  # 1-based monitor for Unity games; None = automatic
 

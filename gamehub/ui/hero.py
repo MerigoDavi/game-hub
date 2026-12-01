@@ -79,6 +79,7 @@ class Hero(Gtk.Overlay):
         self._game = None
         self._button: Gtk.Button | None = None
         self._running = False
+        self._blocked: str | None = None
 
     def show_game(self, game, last_played: bool, running: bool = False) -> None:
         self._running = running
@@ -99,8 +100,18 @@ class Hero(Gtk.Overlay):
         self._running = running
         self._apply_running()
 
+    def set_blocked(self, blocked: str | None) -> None:
+        """While an install/uninstall runs, Play is visibly disabled with this label."""
+        self._blocked = blocked
+        self._apply_running()
+
     def _apply_running(self) -> None:
+        if self._button is not None and self._blocked:
+            self._button.set_sensitive(False)
+            self._button.set_label(self._blocked)
+            return
         if self._button is not None:
+            self._button.set_sensitive(True)
             # while running the button offers "Forçar abrir" (a hung game shows nothing)
             self._button.set_label("Jogando… · Forçar abrir" if self._running else "Jogar")
             if self._running:

@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import shutil
 import threading
+import uuid
 from pathlib import Path
 
 import gi
@@ -17,6 +18,7 @@ from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.install import (InstallFailed, finish_install, plan_install, retry_plan,
                                   run_install)
 from gamehub.core.library import Game, Library
+from gamehub.core.queue import InstallQueue
 from gamehub.core.running import windows_program_running
 from gamehub.core.safety import safe_rmtree
 from gamehub.core.uninstall import uninstall
@@ -46,6 +48,12 @@ class MainWindow(Adw.ApplicationWindow):
         self._busy = False  # a worker owns the library file (private copy) right now
         self._deferred: list = []
         self._add_open = False
+        self._pending_paths: list[Path] = []  # picked/dropped, waiting for their add dialog
+        self.queue = InstallQueue()
+        self._queue_wait = False  # queue paused until a running game closes
+        self._busy_label = ""
+        self._closing_ok = False
+        self.connect("close-request", self._on_close_request)
         self.runner = GameRunner(lib, bottles, self.refresh, self.toast, self._mutate,
                                  on_already_open=self._offer_force)
 
@@ -78,6 +86,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("add-requested", lambda *_: self.add_button.popup())
         self.shelf.connect("set-monitor", lambda _w, gid, n: self.set_monitor(gid, n))
         self.shelf.connect("force-play", lambda _w, gid: self.force_play(gid))
+        self.shelf.connect("cancel-queued", lambda _w, key: self.cancel_queued(key))
         self.hero.connect("force-requested", lambda _w, gid: self.force_play(gid))
         self.shelf.monitors = self._monitor_choices()
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -134,6 +143,7 @@ class MainWindow(Adw.ApplicationWindow):
         if deferred:
             self.lib.save()
         self.refresh()
+        GLib.idle_add(self._kick_queue)
 
     def _refuse_if_busy(self) -> bool:
         if self._busy:
@@ -174,16 +184,21 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_drop(self, _target, value, _x, _y) -> bool:
         self.drop_hint.remove_css_class("active")
-        files = value.get_files()
-        path = files[0].get_path() if files else None
-        if not path:
+        paths = [Path(f.get_path()) for f in value.get_files() if f.get_path()]
+        if not paths:
             return False
-        GLib.idle_add(self.handle_path, Path(path))
+        GLib.idle_add(self._handle_paths, paths)
         return True
 
+    def _handle_paths(self, paths: list[Path]) -> bool:
+        for p in paths:
+            self.handle_path(p)
+        return False
+
     def pick_folder(self) -> None:
-        dlg = Gtk.FileDialog(title="Escolher pasta do jogo")
-        dlg.select_folder(self, None, lambda d, r: self._picked(d.select_folder_finish, r))
+        dlg = Gtk.FileDialog(title="Escolher pasta(s) do jogo")
+        dlg.select_multiple_folders(
+            self, None, lambda d, r: self._picked(d.select_multiple_folders_finish, r))
 
     def pick_exe(self) -> None:
         flt = Gtk.FileFilter(name="Executáveis (.exe)")
@@ -191,43 +206,118 @@ class MainWindow(Adw.ApplicationWindow):
         flt.add_pattern("*.EXE")
         filters = Gio.ListStore.new(Gtk.FileFilter)
         filters.append(flt)
-        dlg = Gtk.FileDialog(title="Escolher executável", filters=filters, default_filter=flt)
-        dlg.open(self, None, lambda d, r: self._picked(d.open_finish, r))
+        dlg = Gtk.FileDialog(title="Escolher executável(is)", filters=filters, default_filter=flt)
+        dlg.open_multiple(self, None, lambda d, r: self._picked(d.open_multiple_finish, r))
 
     def _picked(self, finish, result) -> None:
         try:
-            gfile = finish(result)
+            files = finish(result)
         except GLib.Error:
             return  # dismissed
-        if gfile and gfile.get_path():
-            self.handle_path(Path(gfile.get_path()))
+        paths = [Path(f.get_path()) for f in files if f.get_path()] if files else []
+        self._handle_paths(paths)
 
     def handle_path(self, path: Path) -> bool:
-        if self._refuse_if_busy() or self._refuse_if_game_running("instalar"):
+        """Confirm one game (name/cover) and put it in the install queue."""
+        if self._add_open:  # one add dialog at a time; the rest wait their turn
+            self._pending_paths.append(path)
             return False
+        if self.queue.has_source(path):
+            self.toast("Esse jogo já está na fila")
+            return self._next_pending()
         try:
             src = classify(path)
-        except ArchiveError as exc:
+        except (ArchiveError, ValueError, OSError) as exc:
             self.toast(str(exc))
-            return False
-        except (ValueError, OSError) as exc:
-            self.toast(str(exc))
-            return False
-        if self._add_open:
-            return False
-        planned = self.lib.unique_id(src.suggested_name)
-        fetch = ArtFetch(src.suggested_name, self.cfg.art_dir / planned)
+            return self._next_pending()
+        # unique scratch folder: several queued games may share a name
+        fetch = ArtFetch(src.suggested_name, self.cfg.art_dir / f".fila-{uuid.uuid4().hex}")
         self._add_open = True
 
         def confirm(name, f):
             self._add_open = False
-            self._start_install(src, name, f)
+            self._enqueue(src, name, f)
+            self._next_pending()
 
         def cancel(f):
             self._add_open = False
             self._discard_art(f)
+            self._next_pending()
         AddDialog(src, fetch, confirm, cancel).present(self)
         return False
+
+    def _next_pending(self) -> bool:
+        if self._pending_paths and not self._add_open:
+            self.handle_path(self._pending_paths.pop(0))
+        return False
+
+    def _on_close_request(self, *_) -> bool:
+        """The queue lives in memory: confirm before closing with work pending."""
+        if self._closing_ok or not (len(self.queue) or self._busy):
+            return False
+        dlg = Adw.AlertDialog(
+            heading="Fechar o Game Hub?",
+            body="A instalação em andamento será interrompida e a fila, perdida.")
+        dlg.add_response("cancel", "Continuar aberto")
+        dlg.add_response("close", "Fechar mesmo assim")
+        dlg.set_response_appearance("close", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.set_close_response("cancel")
+
+        def on_response(_d, resp) -> None:
+            if resp == "close":
+                self._closing_ok = True
+                self.close()
+        dlg.connect("response", on_response)
+        dlg.present(self)
+        return True
+
+    # ---- install queue ----------------------------------------------------
+    def _enqueue(self, src, name: str, fetch: ArtFetch) -> None:
+        self.queue.add(src, name, fetch)
+        if self._busy or len(self.queue) > 1:
+            self.toast(f"{name} entrou na fila")
+        self.refresh()
+        self._kick_queue()
+
+    def _kick_queue(self) -> bool:
+        """Start the next queued install when nothing else is running."""
+        if self._busy or not len(self.queue) or self._queue_wait:
+            return False
+        if self._refuse_if_game_running("instalar (a fila continua sozinha depois)"):
+            self._queue_wait = True
+
+            def retry() -> bool:
+                self._queue_wait = False
+                self._kick_queue_quiet()
+                return False
+            GLib.timeout_add_seconds(5, retry)
+            return False
+        item = self.queue.pop()
+        plan = plan_install(item.source, item.name, self.cfg, self.lib)
+        self._run_install(plan, item.payload, interactive=False)
+        return False
+
+    def _kick_queue_quiet(self) -> None:
+        """Retry after waiting for a game to close, without repeating the toast."""
+        if self._busy or not len(self.queue):
+            return
+        if self.runner.running or windows_program_running():
+            self._queue_wait = True
+
+            def retry() -> bool:
+                self._queue_wait = False
+                self._kick_queue_quiet()
+                return False
+            GLib.timeout_add_seconds(5, retry)
+            return
+        self._kick_queue()
+
+    def cancel_queued(self, key: str) -> None:
+        item = self.queue.cancel(key)
+        if item is not None:
+            self._discard_art(item.payload)
+            self.toast(f"{item.name} saiu da fila")
+            self.refresh()
 
     def _discard_art(self, fetch: ArtFetch) -> None:
         def clean(_res) -> None:
@@ -237,19 +327,13 @@ class MainWindow(Adw.ApplicationWindow):
                 pass
         fetch.on_done(clean)
 
-    def _start_install(self, src, name: str, fetch: ArtFetch) -> None:
-        if self._refuse_if_busy() or self._refuse_if_game_running("instalar"):
-            self._discard_art(fetch)
-            return
-        plan = plan_install(src, name, self.cfg, self.lib)
-        self._run_install(plan, fetch, interactive=False)
-
     def _set_progress(self, gid: str, text: str, size: int | None) -> bool:
         self.shelf.set_progress(gid, f"{text} {human_size(size)}" if size else text)
         return False
 
     def _run_install(self, plan, fetch: ArtFetch, interactive: bool) -> None:
         self._busy = True
+        self._busy_label = "Instalando… aguarde"
         if self.lib.get(plan.game_id) is None or interactive:
             self.lib.add(Game(id=plan.game_id, name=plan.name, bottle=self.cfg.bottle,
                               program_name=plan.name, exe_path="",
@@ -457,6 +541,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self._refuse_if_busy() or self._refuse_if_game_running("desinstalar"):
             return
         self._busy = True
+        self._busy_label = "Desinstalando… aguarde"
         self.shelf.fade_out(gid, lambda: self._uninstall_start(gid, delete_saves))
 
     def _uninstall_start(self, gid: str, delete_saves: bool) -> None:
@@ -555,13 +640,16 @@ class MainWindow(Adw.ApplicationWindow):
 
     def refresh(self) -> None:
         games = self.lib.games()
+        queued = self.queue.placeholders(self.cfg.bottle)
         if self.selected is None or self.lib.get(self.selected) is None:
             last = self.lib.last_played_game()
             ok = [g for g in games if g.status == "ok"]
             pick = last or (ok[0] if ok else None)
             self.selected = pick.id if pick else None
-        self.stack.set_visible_child_name("main" if games else "empty")
-        self.shelf.set_games(games, self.selected)
+        self.stack.set_visible_child_name("main" if games or queued else "empty")
+        self.shelf.play_blocked = self._busy  # no playing while an install/uninstall runs
+        self.hero.set_blocked(self._busy_label if self._busy else None)
+        self.shelf.set_games(games + queued, self.selected)
         self._update_hero()
 
     def _update_hero(self) -> None:
@@ -581,6 +669,7 @@ class MainWindow(Adw.ApplicationWindow):
     # ---- startup work -------------------------------------------------
     def start_background(self) -> None:
         self._busy = True  # the import worker owns the library file
+        self._busy_label = "Carregando…"
         threading.Thread(target=self._import_worker, daemon=True).start()
 
     def _import_worker(self) -> None:
