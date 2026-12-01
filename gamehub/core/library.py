@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+import unicodedata
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Literal
+
+
+@dataclass
+class Art:
+    cover: str | None = None
+    hero: str | None = None
+    logo: str | None = None
+
+
+@dataclass
+class Game:
+    id: str
+    name: str
+    bottle: str
+    program_name: str
+    exe_path: str
+    install_dir: str
+    kind: Literal["installer", "portable"]
+    uninstaller: str | None = None
+    steam_appid: int | None = None
+    art: Art = field(default_factory=Art)
+    installed_at: str = ""
+    last_played: str | None = None
+    size_bytes: int = 0
+    save_dir: str | None = None
+    status: Literal["ok", "installing", "failed"] = "ok"
+    staged_installer: str | None = None
+
+
+def slugify(name: str) -> str:
+    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    text = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return text or "jogo"
+
+
+class Library:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self.meta: dict = {}
+        self._games: dict[str, Game] = {}
+
+    def load(self) -> None:
+        self.meta = {}
+        self._games = {}
+        if not self.path.is_file():
+            return
+        data = json.loads(self.path.read_text(encoding="utf-8"))
+        self.meta = dict(data.get("meta", {}))
+        for raw in data.get("games", []):
+            raw = dict(raw)
+            raw["art"] = Art(**raw.get("art") or {})
+            game = Game(**raw)
+            if game.status == "installing":
+                game.status = "failed"
+            self._games[game.id] = game
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "meta": self.meta,
+            "games": [asdict(g) for g in self._games.values()],
+        }
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def games(self) -> list[Game]:
+        by_name = sorted(self._games.values(), key=lambda g: g.name.lower())
+        played = sorted(
+            (g for g in by_name if g.last_played), key=lambda g: g.last_played, reverse=True
+        )
+        return played + [g for g in by_name if not g.last_played]
+
+    def get(self, id: str) -> Game | None:
+        return self._games.get(id)
+
+    def add(self, game: Game) -> None:
+        self._games[game.id] = game
+
+    def update(self, game: Game) -> None:
+        self._games[game.id] = game
+
+    def remove(self, id: str) -> None:
+        self._games.pop(id, None)
+
+    def unique_id(self, name: str) -> str:
+        base = slugify(name)
+        candidate, n = base, 2
+        while candidate in self._games:
+            candidate = f"{base}-{n}"
+            n += 1
+        return candidate
+
+    def mark_played(self, id: str, when: datetime) -> None:
+        self._games[id].last_played = when.isoformat()
+
+    def last_played_game(self) -> Game | None:
+        played = [g for g in self._games.values() if g.last_played]
+        return max(played, key=lambda g: g.last_played) if played else None
