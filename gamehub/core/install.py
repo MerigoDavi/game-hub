@@ -66,19 +66,28 @@ def stage_installer(
     if root.is_relative_to(cfg.installers_dir):
         return exe, None
     cfg.installers_dir.mkdir(parents=True, exist_ok=True)
-    if is_generic_dir(root, home):
-        dest = _unique_dir(cfg.installers_dir, safe_folder_name(exe.stem))
-        dest.mkdir()
-        for f in sorted(root.iterdir()):
-            if f.is_file() and (
-                f == exe
-                or f.name.startswith(exe.stem)
-                or f.suffix.lower() in RELATED_SUFFIXES
-            ):
-                _cp(f, dest / f.name)
-    else:
-        dest = _unique_dir(cfg.installers_dir, safe_folder_name(root.name))
-        _cp(root, dest)
+    generic = is_generic_dir(root, home)
+    dest = _unique_dir(
+        cfg.installers_dir, safe_folder_name(exe.stem if generic else root.name)
+    )
+    try:
+        if generic:
+            dest.mkdir()
+            for f in sorted(root.iterdir()):
+                if f.is_file() and (
+                    f == exe
+                    or f.name.startswith(exe.stem)
+                    or f.suffix.lower() in RELATED_SUFFIXES
+                ):
+                    _cp(f, dest / f.name)
+        else:
+            _cp(root, dest)
+    except BaseException:
+        try:
+            safe_rmtree(dest, cfg, staged={dest})
+        except Exception:
+            pass
+        raise
     return dest / exe.name, dest
 
 
@@ -217,6 +226,22 @@ def run_install(
 
 
 def finish_install(
+    plan: InstallPlan, exe: Path, *, cfg: Config, lib: Library, bottles: Bottles
+) -> Game:
+    try:
+        return _finish_install(plan, exe, cfg=cfg, lib=lib, bottles=bottles)
+    except Exception as e:
+        game = lib.get(plan.game_id)
+        if game is not None:
+            game.status = "failed"
+            lib.update(game)
+            lib.save()
+        if isinstance(e, InstallFailed):
+            raise
+        raise InstallFailed(str(e)) from e
+
+
+def _finish_install(
     plan: InstallPlan, exe: Path, *, cfg: Config, lib: Library, bottles: Bottles
 ) -> Game:
     game = lib.get(plan.game_id)

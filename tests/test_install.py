@@ -271,3 +271,41 @@ def test_import_skips_existing_program(cfg, lib):
     lib.add(Game(id="x", name="X", bottle="Jogos", program_name="Am I Nima",
                  exe_path="", install_dir="", kind="portable"))
     assert import_existing(cfg, lib, FakeBottles(cfg)) == []
+
+
+def test_stage_failure_cleans_partial_copy(cfg, lib, tmp_path, monkeypatch):
+    real_run = subprocess.run
+
+    def bad_run(argv, **kw):
+        if argv and argv[0] == "cp":
+            Path(argv[-1]).mkdir(parents=True, exist_ok=True)
+            raise subprocess.CalledProcessError(1, argv)
+        return real_run(argv, **kw)
+
+    monkeypatch.setattr(inst.subprocess, "run", bad_run)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    with pytest.raises(InstallFailed):
+        run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
+                    progress=lambda m, n: None)
+    assert not (cfg.installers_dir / "Obra Dinn").exists()
+    assert lib.get(plan.game_id).status == "failed"
+
+
+def test_finish_install_failure_marks_failed(cfg, lib, tmp_path):
+    def on_run(exe, args):
+        t = cfg.drive_c / "Games" / "Obra Dinn"
+        mkfile(t / "One.exe", b"a" * 10)
+        mkfile(t / "Two.exe", b"a" * 10)
+
+    b = FakeBottles(cfg, on_run)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    res = run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+
+    def boom(name, exe):
+        raise RuntimeError("nope")
+
+    b.add_program = boom
+    with pytest.raises(InstallFailed) as ei:
+        finish_install(plan, res[0], cfg=cfg, lib=lib, bottles=b)
+    assert isinstance(ei.value.__cause__, RuntimeError)
+    assert lib.get(plan.game_id).status == "failed"
