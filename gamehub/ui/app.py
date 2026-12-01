@@ -34,11 +34,16 @@ class GameHubApp(Adw.Application):
 
     def do_activate(self):
         if self.window is None:
-            cfg = load_config(Path(self.home) if self.home else None)
+            problems: list[str] = []
+            cfg = load_config(Path(self.home) if self.home else None, problems)
             lib = Library(cfg.library_file)
-            lib.load()
+            msg = lib.load_or_recover()
+            if msg:
+                problems.append(msg)
             self.window = MainWindow(self, cfg, lib, Bottles(cfg))
             self.window.start_background()
+            for text in problems:
+                self.window.toast(text)
         self.window.present()
 
     def _about(self, *_):

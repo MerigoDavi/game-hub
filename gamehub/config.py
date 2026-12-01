@@ -37,14 +37,23 @@ class Config:
         return self.data_dir / "art"
 
 
-def load_config(home: Path | None = None) -> Config:
-    """Load config from ~/.config/game-hub/config.json, falling back to defaults."""
+def load_config(home: Path | None = None, errors: list[str] | None = None) -> Config:
+    """Load config from ~/.config/game-hub/config.json, falling back to defaults.
+
+    A corrupt file is ignored (defaults are used) and a message is appended to `errors`."""
     home = Path.home() if home is None else Path(home)
     config_file = home / ".config/game-hub/config.json"
 
     overrides: dict = {}
     if config_file.is_file():
-        overrides = json.loads(config_file.read_text(encoding="utf-8"))
+        try:
+            overrides = json.loads(config_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            overrides = None
+        if not isinstance(overrides, dict):
+            overrides = {}
+            if errors is not None:
+                errors.append("O config.json do Game Hub é inválido; usando o padrão.")
 
     def pick(key: str, default: Path) -> Path:
         return Path(overrides[key]).expanduser() if key in overrides else default

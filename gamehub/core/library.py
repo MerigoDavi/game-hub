@@ -4,7 +4,7 @@ import json
 import os
 import re
 import unicodedata
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -44,6 +44,22 @@ def slugify(name: str) -> str:
     return text or "jogo"
 
 
+_GAME_FIELDS = {f.name for f in fields(Game)}
+_ART_FIELDS = {f.name for f in fields(Art)}
+
+
+def _game_from(raw) -> Game | None:
+    if not isinstance(raw, dict):
+        return None
+    try:
+        known = {k: v for k, v in raw.items() if k in _GAME_FIELDS}
+        art = raw.get("art") if isinstance(raw.get("art"), dict) else {}
+        known["art"] = Art(**{k: v for k, v in art.items() if k in _ART_FIELDS})
+        return Game(**known)
+    except TypeError:
+        return None
+
+
 class Library:
     def __init__(self, path: Path):
         self.path = Path(path)
@@ -56,14 +72,28 @@ class Library:
         if not self.path.is_file():
             return
         data = json.loads(self.path.read_text(encoding="utf-8"))
-        self.meta = dict(data.get("meta", {}))
-        for raw in data.get("games", []):
-            raw = dict(raw)
-            raw["art"] = Art(**raw.get("art") or {})
-            game = Game(**raw)
+        if not isinstance(data, dict):
+            raise ValueError("library file is not a JSON object")
+        self.meta = dict(data.get("meta") or {})
+        for raw in data.get("games") or []:
+            game = _game_from(raw)
+            if game is None:
+                continue  # malformed entry: skip it rather than refuse to start
             if game.status == "installing":
                 game.status = "failed"
             self._games[game.id] = game
+
+    def load_or_recover(self) -> str | None:
+        """load(); if the file is corrupt, move it aside, start empty and say so."""
+        try:
+            self.load()
+            return None
+        except (ValueError, TypeError, AttributeError):
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            aside = self.path.with_name(f"{self.path.name}.corrupt-{stamp}")
+            os.replace(self.path, aside)
+            self.meta, self._games = {}, {}
+            return f"A biblioteca estava corrompida e foi recriada (cópia em {aside.name})."
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

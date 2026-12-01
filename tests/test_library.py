@@ -90,3 +90,32 @@ def test_load_marks_stale_installing_as_failed(tmp_path):
     lib2 = Library(p)
     lib2.load()
     assert lib2.get("a").status == "failed"
+
+
+def test_load_skips_unknown_keys_and_malformed_entries(tmp_path):
+    p = tmp_path / "l.json"
+    good = {"id": "a", "name": "A", "bottle": "Jogos", "program_name": "A",
+            "exe_path": "C:/a.exe", "install_dir": "C:/A", "kind": "portable",
+            "from_the_future": 1}
+    p.write_text('{"meta": {}, "games": [%s, {"id": "broken"}, 7]}'
+                 % __import__("json").dumps(good))
+    lib = Library(p)
+    lib.load()
+    assert [g.id for g in lib.games()] == ["a"]
+
+
+def test_load_or_recover_moves_corrupt_file_aside(tmp_path):
+    p = tmp_path / "l.json"
+    p.write_text("{not json")
+    lib = Library(p)
+    msg = lib.load_or_recover()
+    assert msg and lib.games() == [] and lib.meta == {}
+    assert not p.exists()
+    assert len(list(tmp_path.glob("l.json.corrupt-*"))) == 1
+    assert Library(p).load_or_recover() is None  # missing file is fine
+
+
+def test_load_or_recover_non_object(tmp_path):
+    p = tmp_path / "l.json"
+    p.write_text("[1, 2]")
+    assert Library(p).load_or_recover()
