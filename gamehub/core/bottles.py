@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from pathlib import Path, PureWindowsPath
+from typing import Callable
+
+import yaml
+
+from gamehub.config import Config
+
+CLI = ["flatpak", "run", "--command=bottles-cli", "com.usebottles.bottles"]
+
+
+class BottlesError(RuntimeError):
+    pass
+
+
+def _default_run(argv: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, capture_output=True, text=True)
+
+
+def _log_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "program"
+
+
+class Bottles:
+    def __init__(
+        self,
+        cfg: Config,
+        runner: Callable[[list[str]], subprocess.CompletedProcess] = _default_run,
+        popen: Callable[..., subprocess.Popen] = subprocess.Popen,
+    ):
+        self.cfg = cfg
+        self._run = runner
+        self._popen = popen
+
+    def add_program(self, name: str, exe: Path) -> None:
+        argv = CLI + ["add", "-b", self.cfg.bottle, "-n", name, "-p", str(exe)]
+        res = self._run(argv)
+        if res.returncode != 0:
+            raise BottlesError(
+                f"bottles-cli add failed ({res.returncode}): {(res.stderr or res.stdout or '').strip()}"
+            )
+
+    def _spawn(self, argv: list[str], log_name: str) -> subprocess.Popen:
+        logs = self.cfg.data_dir / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        with open(logs / f"{_log_name(log_name)}.log", "ab") as log:
+            return self._popen(argv, stdout=log, stderr=subprocess.STDOUT)
+
+    def launch(self, program_name: str) -> subprocess.Popen:
+        argv = CLI + ["run", "-b", self.cfg.bottle, "-p", program_name]
+        return self._spawn(argv, program_name)
+
+    def run_exe(self, exe: Path, args: list[str]) -> subprocess.Popen:
+        argv = CLI + ["run", "-b", self.cfg.bottle, "-e", str(exe)] + list(args)
+        return self._spawn(argv, Path(exe).stem)
+
+    def _load(self) -> dict:
+        try:
+            data = yaml.safe_load(self.cfg.bottle_yml.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def programs(self) -> dict[str, dict]:
+        return dict(self._load().get("External_Programs") or {})
+
+    def remove_program(self, name: str) -> bool:
+        data = self._load()
+        progs = data.get("External_Programs") or {}
+        keep = {k: v for k, v in progs.items() if v.get("name") != name}
+        if len(keep) == len(progs):
+            return False
+        yml = self.cfg.bottle_yml
+        shutil.copy2(yml, yml.with_name(yml.name + ".gamehub.bak"))
+        data["External_Programs"] = keep
+        yml.write_text(
+            yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8"
+        )
+        return True
+
+    def host_to_win(self, p: Path) -> str:
+        try:
+            rel = Path(p).relative_to(self.cfg.drive_c)
+        except ValueError:
+            raise ValueError(f"{p} is outside {self.cfg.drive_c}") from None
+        return str(PureWindowsPath("C:\\", *rel.parts))
+
+    def win_to_host(self, s: str) -> Path:
+        win = PureWindowsPath(s)
+        if win.drive.upper() != "C:":
+            raise ValueError(f"unsupported Windows path: {s}")
+        return self.cfg.drive_c.joinpath(*win.parts[1:])
+
+    def desktop_exec(self, program_name: str) -> str:
+        quoted = '"' + program_name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+        return f"Exec={' '.join(CLI)} run -b {self.cfg.bottle} -p {quoted}"
