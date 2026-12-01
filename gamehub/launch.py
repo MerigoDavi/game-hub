@@ -13,7 +13,7 @@ from gamehub.config import Config, load_config
 from gamehub.core.bottles import Bottles
 from gamehub.core.library import Library
 from gamehub.core.monitor import launch_args
-from gamehub.core.running import game_process_running
+from gamehub.core.running import force_stop, game_process_running
 
 
 def _notify(message: str) -> None:
@@ -24,10 +24,24 @@ def _notify(message: str) -> None:
         print(message, file=sys.stderr)
 
 
+def _ask_force(message: str) -> bool:
+    """Notification with a "Forçar abrir" button; True if the user clicks it."""
+    try:
+        out = subprocess.run(
+            ["notify-send", "--app-name=Game Hub", "--wait", "--expire-time=15000",
+             "--action=force=Forçar abrir", "Game Hub", message],
+            capture_output=True, text=True, check=False, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return out.strip() == "force"
+
+
 def main(argv: list[str], *, cfg: Config | None = None,
          is_running: Callable[[str, Config], bool] = game_process_running,
          execvp: Callable[[str, list[str]], object] = os.execvp,
-         notify: Callable[[str], None] = _notify) -> int:
+         notify: Callable[[str], None] = _notify,
+         ask_force: Callable[[str], bool] = _ask_force,
+         force: Callable[[Bottles], bool] = force_stop) -> int:
     if len(argv) != 1:
         print("uso: python3 -m gamehub.launch <id-do-jogo>", file=sys.stderr)
         return 2
@@ -43,8 +57,13 @@ def main(argv: list[str], *, cfg: Config | None = None,
         notify("Jogo não encontrado na biblioteca do Game Hub.")
         return 1
     if is_running(game.exe_path, cfg):
-        notify(f"{game.name} já está aberto.")
-        return 0
+        # offer "Forçar abrir": a hung copy shows no window at all
+        if not ask_force(f"{game.name} já está aberto. Se travou, use Forçar abrir: "
+                         "fecha tudo o que estiver rodando e abre só ele."):
+            return 0
+        if not force(Bottles(cfg)):
+            notify("Não foi possível fechar os jogos abertos.")
+            return 1
     cmd = Bottles(cfg).run_argv(game.program_name, launch_args(game))
     execvp(cmd[0], cmd)
     return 0

@@ -46,7 +46,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._busy = False  # a worker owns the library file (private copy) right now
         self._deferred: list = []
         self._add_open = False
-        self.runner = GameRunner(lib, bottles, self.refresh, self.toast, self._mutate)
+        self.runner = GameRunner(lib, bottles, self.refresh, self.toast, self._mutate,
+                                 on_already_open=self._offer_force)
 
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
@@ -76,6 +77,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("remove", lambda _w, gid: self.remove_failed(gid))
         self.shelf.connect("add-requested", lambda *_: self.add_button.popup())
         self.shelf.connect("set-monitor", lambda _w, gid, n: self.set_monitor(gid, n))
+        self.shelf.connect("force-play", lambda _w, gid: self.force_play(gid))
+        self.hero.connect("force-requested", lambda _w, gid: self.force_play(gid))
         self.shelf.monitors = self._monitor_choices()
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         main.append(self.hero)
@@ -522,6 +525,22 @@ class MainWindow(Adw.ApplicationWindow):
         self._mutate(apply, refresh=False)
         label = dict(self.shelf.monitors).get(number, "monitor automático")
         self.toast(f"{game.name} vai abrir em: {label}")
+
+    def _offer_force(self, game) -> None:
+        toast = Adw.Toast(title=f"{game.name} já está aberto (ou travou)",
+                          button_label="Forçar abrir", timeout=8)
+        toast.connect("button-clicked", lambda *_: self.force_play(game.id))
+        self.toasts.add_toast(toast)
+
+    def force_play(self, game_id: str) -> None:
+        game = self.lib.get(game_id)
+        if game is None:
+            return
+        if self._busy:
+            self.toast("Aguarde a operação atual terminar para jogar")
+            return
+        self.toast("Fechando os jogos abertos…")
+        self.runner.force_play(game)
 
     def play(self, game_id: str) -> None:
         game = self.lib.get(game_id)

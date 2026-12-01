@@ -32,6 +32,8 @@ button.play {
 button.play:hover { background: #f4f0e2; transform: translateY(-1px); }
 button.play:active { transform: translateY(0); }
 button.play:disabled { background: alpha(#e8e3d3, 0.25); color: alpha(#f2f0e8, 0.7); }
+button.play.running { background: alpha(#e8e3d3, 0.18); color: #f2f0e8; }
+button.play.running:hover { background: alpha(#e8e3d3, 0.30); }
 
 .shelf { padding: 14px 24px 22px 24px; background: #1e1e1e; }
 .card-wrap {

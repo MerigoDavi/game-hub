@@ -29,10 +29,11 @@ def test_launch_refuses_second_copy(cfg):
     calls = {}
     rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: True,
                      execvp=lambda f, argv: calls.setdefault("argv", argv),
-                     notify=lambda msg: calls.setdefault("notify", msg))
+                     notify=lambda msg: None,
+                     ask_force=lambda msg: (calls.setdefault("asked", msg), False)[1])
     assert rc == 0
     assert "argv" not in calls
-    assert calls["notify"] == "Am I Nima já está aberto."
+    assert calls["asked"].startswith("Am I Nima já está aberto.")
 
 
 def test_launch_unknown_game(cfg):
@@ -63,3 +64,22 @@ def test_launch_passes_monitor_args(cfg):
                 execvp=lambda f, argv: calls.setdefault("argv", argv), notify=lambda m: None)
     assert calls["argv"][-7:] == ["--", "-monitor", "1", "-screen-fullscreen", "1",
                                   "-window-mode", "borderless"]
+
+
+def test_launch_force_when_user_asks(cfg):
+    _setup(cfg)
+    calls = {}
+    rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: True,
+                     execvp=lambda f, argv: calls.setdefault("argv", argv),
+                     notify=lambda msg: None, ask_force=lambda msg: True,
+                     force=lambda b: calls.setdefault("forced", True) or True)
+    assert rc == 0 and calls["forced"] and calls["argv"][-1] == "Am I Nima"
+
+
+def test_launch_force_fails(cfg):
+    _setup(cfg)
+    msgs, calls = [], {}
+    rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: True,
+                     execvp=lambda f, argv: calls.setdefault("argv", argv),
+                     notify=msgs.append, ask_force=lambda msg: True, force=lambda b: False)
+    assert rc == 1 and "argv" not in calls and msgs

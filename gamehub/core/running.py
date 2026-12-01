@@ -62,3 +62,19 @@ def windows_program_running(proc_root: Path = Path("/proc")) -> str | None:
                 and not low[3:].startswith("windows\\")):
             return PureWindowsPath(argv0).name
     return None
+
+
+def force_stop(bottles, is_running=windows_program_running, sleep=None,
+               timeout: float = 20.0, step: float = 0.5) -> bool:
+    """Stop every process in the bottle and wait until no Windows program is left.
+    True when the bottle is clear (for "Forçar abrir")."""
+    import time
+    sleep = sleep or time.sleep
+    bottles.stop()
+    waited = 0.0
+    while is_running() is not None:
+        if waited >= timeout:
+            return False
+        sleep(step)
+        waited += step
+    return True

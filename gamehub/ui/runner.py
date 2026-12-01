@@ -7,7 +7,7 @@ from typing import Callable
 from gi.repository import GLib
 
 from gamehub.core.monitor import launch_args
-from gamehub.core.running import game_process_running
+from gamehub.core.running import force_stop, game_process_running
 
 
 class GameRunner:
@@ -15,7 +15,8 @@ class GameRunner:
 
     def __init__(self, lib, bottles, on_change: Callable[[], None],
                  on_error: Callable[[str], None],
-                 mutate: Callable[[Callable[[], None]], None] | None = None):
+                 mutate: Callable[[Callable[[], None]], None] | None = None,
+                 on_already_open: Callable[[object], None] | None = None):
         self.lib = lib
         self.bottles = bottles
         self.on_change = on_change
@@ -23,31 +24,64 @@ class GameRunner:
         # mutate(fn): run fn then save the library (may be deferred by the window)
         self.mutate = mutate or (lambda fn: (fn(), self.lib.save()))
         self.running: set[str] = set()
+        self.forcing = False
+        self.on_already_open = on_already_open or (
+            lambda game: on_error(f"{game.name} já está aberto."))
+        self._gen: dict[str, int] = {}  # launch generation per game, to ignore stale finishes
 
     def is_running(self, game_id: str) -> bool:
         return game_id in self.running
 
     def play(self, game) -> None:
-        if game.id in self.running:
+        if self.forcing:
             return
-        # A second copy of some games (e.g. Unity) hangs forever with no window.
-        if game_process_running(game.exe_path, self.bottles.cfg):
-            self.on_error(f"{game.name} já está aberto.")
+        # A second copy of some games (e.g. Unity) hangs forever with no window, and a
+        # hung first copy shows nothing: say so and offer "Forçar abrir".
+        if game.id in self.running or game_process_running(game.exe_path, self.bottles.cfg):
+            self.on_already_open(game)
             return
         self.running.add(game.id)
+        gen = self._gen[game.id] = self._gen.get(game.id, 0) + 1
         self.on_change()
-        threading.Thread(target=self._work, args=(game.id, game.program_name, launch_args(game)),
+        threading.Thread(target=self._work,
+                         args=(game.id, game.program_name, launch_args(game), gen),
                          daemon=True).start()
 
-    def _work(self, game_id: str, program: str, extra_args: list[str]) -> None:
+    def force_play(self, game) -> None:
+        """Close everything running in the bottle, then open only this game."""
+        if self.forcing:
+            return
+        self.forcing = True
+        self.on_change()
+
+        def work() -> None:
+            ok = force_stop(self.bottles)
+            GLib.idle_add(self._forced, game, ok)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _forced(self, game, ok: bool) -> bool:
+        self.forcing = False
+        for gid in self.running:  # their runs were killed: ignore their late finishes
+            self._gen[gid] = self._gen.get(gid, 0) + 1
+        self.running.clear()
+        if ok:
+            self.play(game)
+        else:
+            self.on_error("Não foi possível fechar os jogos abertos.")
+        self.on_change()
+        return False
+
+    def _work(self, game_id: str, program: str, extra_args: list[str], gen: int) -> None:
         error = None
         try:
             self.bottles.launch(program, extra_args).wait()
         except Exception as exc:  # launch failure must not kill the UI
             error = str(exc)
-        GLib.idle_add(self._finished, game_id, error)
+        GLib.idle_add(self._finished, game_id, error, gen)
 
-    def _finished(self, game_id: str, error: str | None) -> bool:
+    def _finished(self, game_id: str, error: str | None, gen: int = 0) -> bool:
+        if gen != self._gen.get(game_id, 0):
+            return False  # a run that "Forçar abrir" already killed
         self.running.discard(game_id)
         if error:
             self.on_error(f"Não foi possível iniciar o jogo: {error}")

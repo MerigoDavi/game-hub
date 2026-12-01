@@ -62,7 +62,8 @@ class KenBurnsPicture(Gtk.Widget):
 
 
 class Hero(Gtk.Overlay):
-    __gsignals__ = {"play-requested": (GObject.SignalFlags.RUN_FIRST, None, (str,))}
+    __gsignals__ = {"play-requested": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
+                    "force-requested": (GObject.SignalFlags.RUN_FIRST, None, (str,))}
 
     def __init__(self):
         super().__init__(hexpand=True, vexpand=True)
@@ -100,8 +101,12 @@ class Hero(Gtk.Overlay):
 
     def _apply_running(self) -> None:
         if self._button is not None:
-            self._button.set_sensitive(not self._running)
-            self._button.set_label("Jogando…" if self._running else "Jogar")
+            # while running the button offers "Forçar abrir" (a hung game shows nothing)
+            self._button.set_label("Jogando… · Forçar abrir" if self._running else "Jogar")
+            if self._running:
+                self._button.add_css_class("running")
+            else:
+                self._button.remove_css_class("running")
 
     def _build_page(self, game, last_played: bool) -> Gtk.Widget:
         page = Gtk.Overlay(hexpand=True, vexpand=True)
@@ -133,7 +138,8 @@ class Hero(Gtk.Overlay):
             col.append(eyebrow)
         btn = Gtk.Button(label="Jogar", halign=Gtk.Align.START)
         btn.add_css_class("play")
-        btn.connect("clicked", lambda *_: self.emit("play-requested", game.id))
+        btn.connect("clicked", lambda *_: self.emit(
+            "force-requested" if self._running else "play-requested", game.id))
         col.append(btn)
         self._button = btn
         page.add_overlay(col)

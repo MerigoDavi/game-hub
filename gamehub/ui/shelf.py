@@ -21,6 +21,7 @@ class Shelf(Gtk.ScrolledWindow):
         "remove": SIG,
         "add-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "set-monitor": (GObject.SignalFlags.RUN_FIRST, None, (str, int)),
+        "force-play": SIG,
     }
 
     def __init__(self):
@@ -132,11 +133,13 @@ class Shelf(Gtk.ScrolledWindow):
 
     def _make_menu(self, game) -> Gtk.Widget:
         group = Gio.SimpleActionGroup()
-        for action, signal in (("cover", "change-cover"), ("uninstall", "uninstall")):
+        for action, signal in (("cover", "change-cover"), ("uninstall", "uninstall"),
+                               ("force", "force-play")):
             act = Gio.SimpleAction.new(action, None)
             act.connect("activate", lambda *_a, s=signal: self.emit(s, game.id))
             group.add_action(act)
         menu = Gio.Menu()
+        menu.append("Forçar abrir", "card.force")
         if self.monitors and is_unity(game):
             mon = Gio.SimpleAction.new_stateful("monitor", GLib.VariantType.new("i"),
                                                 GLib.Variant("i", game.monitor or 0))

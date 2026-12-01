@@ -64,3 +64,26 @@ def test_windows_program_running(tmp_path):
 
 def test_windows_program_running_no_proc(tmp_path):
     assert windows_program_running(tmp_path / "missing") is None
+
+
+from gamehub.core.running import force_stop
+
+
+class _B:
+    def __init__(self):
+        self.stopped = 0
+
+    def stop(self):
+        self.stopped += 1
+
+
+def test_force_stop_waits_until_clear():
+    seen = iter(["Game.exe", "Game.exe", None])
+    b = _B()
+    assert force_stop(b, is_running=lambda: next(seen), sleep=lambda s: None)
+    assert b.stopped == 1
+
+
+def test_force_stop_gives_up():
+    assert not force_stop(_B(), is_running=lambda: "Hung.exe", sleep=lambda s: None,
+                          timeout=2, step=0.5)
