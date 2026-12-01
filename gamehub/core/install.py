@@ -1,0 +1,279 @@
+"""Install pipeline (installer or portable) and first-run import."""
+from __future__ import annotations
+
+import os
+import subprocess
+import threading
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Callable, Literal
+
+from gamehub.config import Config
+from gamehub.core.bottles import Bottles
+from gamehub.core.desktop import remove_legacy, write_entry
+from gamehub.core.detect import (
+    Source,
+    installer_type,
+    is_generic_dir,
+    safe_folder_name,
+)
+from gamehub.core.exefinder import pick_exe
+from gamehub.core.library import Game, Library
+from gamehub.core.safety import safe_rmtree
+from gamehub.core.uninstall import unity_save_dir
+
+INNO_ARGS = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"]
+POLL_INTERVAL = 2.0
+RELATED_SUFFIXES = {".bin", ".doi", ".dat", ".cab"}
+
+
+class InstallFailed(Exception):
+    pass
+
+
+@dataclass
+class InstallPlan:
+    source: Source
+    name: str
+    game_id: str
+    target_dir: Path
+
+
+def silent_args(kind: Literal["inno", "nsis"], target_win: str) -> list[str]:
+    if kind == "inno":
+        return INNO_ARGS + [f"/DIR={target_win}"]
+    return ["/S", f"/D={target_win}"]  # NSIS: /D must be last
+
+
+def _cp(src: Path, dst: Path) -> None:
+    subprocess.run(["cp", "-a", "--reflink=auto", str(src), str(dst)], check=True)
+
+
+def _unique_dir(parent: Path, name: str) -> Path:
+    cand, n = parent / name, 2
+    while cand.exists():
+        cand = parent / f"{name} {n}"
+        n += 1
+    return cand
+
+
+def stage_installer(
+    src: Source, cfg: Config, home: Path | None = None
+) -> tuple[Path, Path | None]:
+    home = Path.home() if home is None else Path(home)
+    root, exe = Path(src.root), Path(src.exe)
+    if root.is_relative_to(cfg.installers_dir):
+        return exe, None
+    cfg.installers_dir.mkdir(parents=True, exist_ok=True)
+    if is_generic_dir(root, home):
+        dest = _unique_dir(cfg.installers_dir, safe_folder_name(exe.stem))
+        dest.mkdir()
+        for f in sorted(root.iterdir()):
+            if f.is_file() and (
+                f == exe
+                or f.name.startswith(exe.stem)
+                or f.suffix.lower() in RELATED_SUFFIXES
+            ):
+                _cp(f, dest / f.name)
+    else:
+        dest = _unique_dir(cfg.installers_dir, safe_folder_name(root.name))
+        _cp(root, dest)
+    return dest / exe.name, dest
+
+
+def plan_install(src: Source, name: str, cfg: Config, lib: Library) -> InstallPlan:
+    target = _unique_dir(cfg.drive_c / "Games", safe_folder_name(name))
+    return InstallPlan(src, name, lib.unique_id(name), target)
+
+
+def _dir_size(path: Path) -> int:
+    total = 0
+    for dirpath, _dirs, files in os.walk(path):
+        for f in files:
+            try:
+                p = os.path.join(dirpath, f)
+                if not os.path.islink(p):
+                    total += os.path.getsize(p)
+            except OSError:
+                pass
+    return total
+
+
+def _snapshot_exes(drive_c: Path) -> set[Path]:
+    found: set[Path] = set()
+    for dirpath, dirs, files in os.walk(drive_c):
+        if Path(dirpath) == drive_c:
+            dirs[:] = [d for d in dirs if d.lower() not in ("windows", "users")]
+        found.update(Path(dirpath) / f for f in files if f.lower().endswith(".exe"))
+    return found
+
+
+def _find_uninstaller(install_dir: Path) -> Path | None:
+    base = len(install_dir.parts)
+    for p in sorted(install_dir.rglob("*")):
+        if (
+            p.is_file()
+            and p.name.lower().startswith("unins")
+            and p.suffix.lower() == ".exe"
+            and len(p.parts) - base <= 3
+        ):
+            return p
+    return None
+
+
+def _unique_program_name(name: str, bottles: Bottles) -> str:
+    existing = {e.get("name") for e in bottles.programs().values()}
+    cand, n = name, 2
+    while cand in existing:
+        cand = f"{name} {n}"
+        n += 1
+    return cand
+
+
+def _wait_with_progress(
+    proc, wait, target: Path, progress: Callable[[str, int | None], None]
+) -> int:
+    stop = threading.Event()
+
+    def poll() -> None:
+        while not stop.wait(POLL_INTERVAL):
+            if proc.poll() is not None:
+                break
+            progress("Instalando…", _dir_size(target) if target.exists() else 0)
+
+    t = threading.Thread(target=poll, daemon=True)
+    t.start()
+    try:
+        return wait(proc)
+    finally:
+        stop.set()
+        t.join(timeout=5)
+
+
+def run_install(
+    plan: InstallPlan,
+    *,
+    cfg: Config,
+    lib: Library,
+    bottles: Bottles,
+    progress: Callable[[str, int | None], None],
+    interactive: bool = False,
+    wait: Callable[[subprocess.Popen], int] = lambda p: p.wait(),
+) -> Game | list[Path]:
+    src = plan.source
+    game = Game(
+        id=plan.game_id,
+        name=plan.name,
+        bottle=cfg.bottle,
+        program_name=_unique_program_name(plan.name, bottles),
+        exe_path="",
+        install_dir=str(plan.target_dir),
+        kind=src.kind,
+        status="installing",
+    )
+    lib.add(game)
+    lib.save()
+    try:
+        before: set[Path] = set()
+        if src.kind == "installer":
+            staged_exe, copy = stage_installer(src, cfg)
+            game.staged_installer = str(copy) if copy else None
+            lib.save()
+            args: list[str] = []
+            if not interactive:
+                kind = installer_type(staged_exe)
+                if kind:
+                    args = silent_args(kind, bottles.host_to_win(plan.target_dir))
+            before = _snapshot_exes(cfg.drive_c)
+            proc = bottles.run_exe(staged_exe, args)
+            _wait_with_progress(proc, wait, plan.target_dir, progress)
+        else:
+            progress("Copiando…", None)
+            plan.target_dir.parent.mkdir(parents=True, exist_ok=True)
+            _cp(Path(src.root), plan.target_dir)
+
+        picked = pick_exe(plan.target_dir, plan.name) if plan.target_dir.exists() else None
+        if picked is None and src.kind == "installer":
+            new = [
+                p for p in _snapshot_exes(cfg.drive_c) - before
+                if not p.name.lower().startswith("unins")
+            ]
+            if new:
+                parent = Path(os.path.commonpath([str(p.parent) for p in new]))
+                picked = pick_exe(parent, plan.name)
+        if picked is None:
+            raise InstallFailed("A instalação automática não funcionou")
+        if isinstance(picked, list):
+            return picked
+        return finish_install(plan, picked, cfg=cfg, lib=lib, bottles=bottles)
+    except Exception as e:
+        game.status = "failed"
+        lib.update(game)
+        lib.save()
+        if isinstance(e, InstallFailed):
+            raise
+        raise InstallFailed(str(e)) from e
+
+
+def finish_install(
+    plan: InstallPlan, exe: Path, *, cfg: Config, lib: Library, bottles: Bottles
+) -> Game:
+    game = lib.get(plan.game_id)
+    exe = Path(exe)
+    install_dir = plan.target_dir if exe.is_relative_to(plan.target_dir) else exe.parent
+    bottles.add_program(game.program_name, exe)
+    game.exe_path = str(exe)
+    game.install_dir = str(install_dir)
+    unins = _find_uninstaller(install_dir) if game.kind == "installer" else None
+    game.uninstaller = str(unins) if unins else None
+    save = unity_save_dir(install_dir, cfg.drive_c)
+    game.save_dir = str(save) if save else None
+    game.size_bytes = _dir_size(install_dir)
+    game.installed_at = datetime.now().isoformat()
+    if game.staged_installer:
+        safe_rmtree(
+            Path(game.staged_installer), cfg, staged={Path(game.staged_installer)}
+        )
+        game.staged_installer = None
+    game.status = "ok"
+    write_entry(game, bottles.desktop_exec(game.program_name), game.art.cover, cfg.apps_dir)
+    lib.update(game)
+    lib.save()
+    return game
+
+
+def import_existing(cfg: Config, lib: Library, bottles: Bottles) -> list[Game]:
+    if lib.meta.get("imported"):
+        return []
+    known = {g.program_name for g in lib.games()}
+    new: list[Game] = []
+    for entry in bottles.programs().values():
+        name = entry.get("name")
+        if not name or name in known:
+            continue
+        folder = Path(entry["folder"])
+        unins = _find_uninstaller(folder) if folder.is_dir() else None
+        save = unity_save_dir(folder, cfg.drive_c)
+        game = Game(
+            id=lib.unique_id(name),
+            name=name,
+            bottle=cfg.bottle,
+            program_name=name,
+            exe_path=entry["path"],
+            install_dir=str(folder),
+            kind="installer" if unins else "portable",
+            uninstaller=str(unins) if unins else None,
+            installed_at=datetime.now().isoformat(),
+            size_bytes=_dir_size(folder),
+            save_dir=str(save) if save else None,
+            status="ok",
+        )
+        lib.add(game)
+        write_entry(game, bottles.desktop_exec(name), None, cfg.apps_dir)
+        new.append(game)
+        known.add(name)
+    remove_legacy(cfg.apps_dir)
+    lib.meta["imported"] = True
+    lib.save()
+    return new
