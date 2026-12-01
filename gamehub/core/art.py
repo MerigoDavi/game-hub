@@ -12,7 +12,7 @@ from pathlib import Path
 from gamehub.core.library import Art
 
 SEARCH_URL = "https://store.steampowered.com/api/storesearch/"
-CDN = "https://cdn.akamai.steamstatic.com/steam/apps/{appid}/{file}"
+CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/{file}"
 _SKIP = ("soundtrack", "dlc", "ost", "demo")
 _USER_AGENT = "game-hub/0.1"
 _TIMEOUT = 10
