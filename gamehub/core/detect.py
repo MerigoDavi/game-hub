@@ -114,4 +114,6 @@ def classify(path: Path, home: Path | None = None) -> Source:
         exe = path if path.is_file() else installers[0]
         return Source("installer", folder, exe, _name(chosen, exe, home))
     exe = exes[0] if len(exes) == 1 else None
+    if exe is None and is_generic_dir(folder, home):
+        raise ValueError("Escolha a pasta do jogo, não uma pasta geral como Downloads")
     return Source("portable", folder, exe, _name(chosen, exe or exes[0], home))

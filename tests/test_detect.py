@@ -113,3 +113,12 @@ def test_no_exe(tmp_path):
 def test_archive_rejected(tmp_path, n):
     with pytest.raises(ArchiveError, match="Extraia o arquivo primeiro"):
         classify(tmp_path / n)
+
+
+def test_generic_dir_without_a_clear_exe_is_refused(tmp_path):
+    d = tmp_path / "Downloads"
+    d.mkdir()
+    (d / "a.exe").write_bytes(b"MZ")
+    (d / "b.exe").write_bytes(b"MZ")
+    with pytest.raises(ValueError, match="pasta do jogo"):
+        classify(d, home=tmp_path)

@@ -97,6 +97,29 @@ def stage_installer(
     return dest / exe.name, dest
 
 
+UNITY_RUNTIME = {"unityplayer.dll", "monobleedingedge", "unitycrashhandler64.exe",
+                 "unitycrashhandler32.exe"}
+
+
+def copy_portable(src: Source, target: Path, home: Path | None = None) -> None:
+    """Copy a portable game. From a generic folder (~/Downloads, ~) copy only the game's own
+    files: the exe, anything sharing its name (e.g. <stem>_Data), Unity runtime and DLLs."""
+    home = Path.home() if home is None else Path(home)
+    root = Path(src.root).resolve()
+    if not is_generic_dir(root, home.resolve()):
+        _cp(root, target)
+        return
+    if src.exe is None:
+        raise InstallFailed("Escolha a pasta do jogo, não uma pasta geral como Downloads")
+    stem = Path(src.exe).stem
+    target.mkdir()
+    for f in sorted(root.iterdir()):
+        name = f.name.lower()
+        if (f.name.startswith(stem) or name in UNITY_RUNTIME
+                or (f.is_file() and name.endswith(".dll"))):
+            _cp(f, target / f.name)
+
+
 def plan_install(src: Source, name: str, cfg: Config, lib: Library) -> InstallPlan:
     target = _unique_dir(cfg.drive_c / "Games", safe_folder_name(name))
     return InstallPlan(src, name, lib.unique_id(name), target)
@@ -216,6 +239,7 @@ def run_install(
     progress: Callable[[str, int | None], None],
     interactive: bool = False,
     wait: Callable[[subprocess.Popen], int] = lambda p: p.wait(),
+    home: Path | None = None,
 ) -> Game | list[Path]:
     src = plan.source
     game = Game(
@@ -248,7 +272,7 @@ def run_install(
         else:
             progress("Copiando…", None)
             plan.target_dir.parent.mkdir(parents=True, exist_ok=True)
-            _cp(Path(src.root), plan.target_dir)
+            copy_portable(src, plan.target_dir, home)
 
         picked = pick_exe(plan.target_dir, plan.name) if plan.target_dir.exists() else None
         if picked is None and src.kind == "installer":

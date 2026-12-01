@@ -499,3 +499,33 @@ def test_finish_refuses_folder_of_another_game(cfg, lib, tmp_path):
     assert b.added == []
     assert lib.get(plan.game_id).status == "failed"
     assert lib.get("obra").install_dir == str(other)
+
+
+def test_portable_exe_in_generic_dir_copies_only_its_files(cfg, lib, tmp_path):
+    # Important #3: never copy all of ~/Downloads into the bottle
+    home = tmp_path / "home"
+    dl = home / "Downloads"
+    exe = mkfile(dl / "Cool.exe", b"x" * 100)
+    mkfile(dl / "Cool_Data" / "d.dat")
+    mkfile(dl / "UnityPlayer.dll")
+    mkfile(dl / "MonoBleedingEdge" / "m.dll")
+    mkfile(dl / "taxes.pdf")
+    mkfile(dl / "Other Game" / "o.exe")
+    src = Source("portable", dl, exe, "Cool")
+    plan = plan_install(src, "Cool", cfg, lib)
+    game = run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
+                       progress=lambda m, n: None, home=home)
+    copied = sorted(p.name for p in Path(game.install_dir).iterdir())
+    assert copied == ["Cool.exe", "Cool_Data", "MonoBleedingEdge", "UnityPlayer.dll"]
+
+
+def test_portable_generic_dir_without_exe_fails(cfg, lib, tmp_path):
+    home = tmp_path / "home"
+    dl = home / "Downloads"
+    mkfile(dl / "taxes.pdf")
+    src = Source("portable", dl, None, "X")
+    plan = plan_install(src, "X", cfg, lib)
+    with pytest.raises(InstallFailed):
+        run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
+                    progress=lambda m, n: None, home=home)
+    assert not plan.target_dir.exists()
