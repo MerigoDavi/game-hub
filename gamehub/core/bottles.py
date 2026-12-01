@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import os
 import shutil
 import subprocess
 from pathlib import Path, PureWindowsPath
@@ -88,9 +89,11 @@ class Bottles:
         yml = self.cfg.bottle_yml
         shutil.copy2(yml, yml.with_name(yml.name + ".gamehub.bak"))
         data["External_Programs"] = keep
-        yml.write_text(
+        tmp = yml.with_name(yml.name + ".gamehub.tmp")
+        tmp.write_text(
             yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8"
         )
+        os.replace(tmp, yml)  # atomic: a crash never leaves a half-written bottle.yml
         return True
 
     def host_to_win(self, p: Path) -> str:

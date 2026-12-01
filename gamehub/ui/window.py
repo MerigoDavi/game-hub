@@ -432,8 +432,8 @@ class MainWindow(Adw.ApplicationWindow):
                 shutil.copyfile(src, dest)
             if old and Path(old).resolve() != dest.resolve():
                 try:
-                    Path(old).unlink()
-                except OSError:
+                    safe_rmtree(Path(old), self.cfg)  # only ever inside the hub's data dir
+                except Exception:
                     pass
         except OSError as exc:
             self.toast(f"Não foi possível trocar a capa: {exc}")
