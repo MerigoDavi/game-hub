@@ -88,6 +88,7 @@ def uninstall(
 
     if game.uninstaller and not shared:
         fail = "O desinstalador do jogo falhou; removendo a pasta mesmo assim."
+        proc = None
         try:
             if not Path(game.uninstaller).is_file():
                 warnings.append(
@@ -97,10 +98,13 @@ def uninstall(
                 proc = bottles.run_exe(Path(game.uninstaller), INNO_ARGS)
                 if wait_uninstaller(proc) != 0:
                     warnings.append(fail)
-        except (OSError, subprocess.SubprocessError):
-            warnings.append(fail)
         except Exception:
             warnings.append(fail)
+            if proc is not None:  # e.g. timed out: don't delete the folder under it
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
 
     def step(msg: str, fn: Callable[[], object]) -> None:
         try:

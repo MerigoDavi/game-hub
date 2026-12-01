@@ -16,6 +16,7 @@ from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.install import InstallFailed, finish_install, plan_install, run_install
 from gamehub.core.library import Game, Library
+from gamehub.core.running import windows_program_running
 from gamehub.core.safety import safe_rmtree
 from gamehub.core.uninstall import uninstall
 from gamehub.ui.add_dialog import AddDialog, ArtFetch
@@ -135,6 +136,21 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast("Aguarde a operação atual terminar")
         return self._busy
 
+    def _refuse_if_game_running(self, action: str) -> bool:
+        """Installs/uninstalls must not run next to a game (see windows_program_running)."""
+        name = None
+        if self.runner.running:
+            g = self.lib.get(next(iter(self.runner.running)))
+            name = g.name if g else "o jogo"
+        else:
+            exe = windows_program_running()
+            if exe:
+                name = next((g.name for g in self.lib.games()
+                             if Path(g.exe_path).name.casefold() == exe.casefold()), exe)
+        if name:
+            self.toast(f"Feche {name} antes de {action}")
+        return name is not None
+
     def _write_desktop(self, game: Game) -> None:
         """Rewrite the .desktop entry (spawns update-desktop-database) off the main thread."""
         snap = dataclasses.replace(game)
@@ -183,7 +199,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.handle_path(Path(gfile.get_path()))
 
     def handle_path(self, path: Path) -> bool:
-        if self._refuse_if_busy():
+        if self._refuse_if_busy() or self._refuse_if_game_running("instalar"):
             return False
         try:
             src = classify(path)
@@ -218,7 +234,7 @@ class MainWindow(Adw.ApplicationWindow):
         fetch.on_done(clean)
 
     def _start_install(self, src, name: str, fetch: ArtFetch) -> None:
-        if self._refuse_if_busy():
+        if self._refuse_if_busy() or self._refuse_if_game_running("instalar"):
             self._discard_art(fetch)
             return
         plan = plan_install(src, name, self.cfg, self.lib)
@@ -295,7 +311,7 @@ class MainWindow(Adw.ApplicationWindow):
         dlg.set_close_response("cancel")
 
         def on_response(_d, resp) -> None:
-            if resp != "open":
+            if resp != "open" or self._refuse_if_game_running("instalar"):
                 self._fail_quietly(fetch)
                 return
             retry = plan
@@ -446,13 +462,12 @@ class MainWindow(Adw.ApplicationWindow):
         game = self.lib.get(gid)
         if game is None or self._refuse_if_busy():
             return
-        if self.runner.is_running(gid):
-            self.toast("Feche o jogo antes de desinstalar")
+        if self._refuse_if_game_running("desinstalar"):
             return
         UninstallDialog(game, lambda delete_saves: self._do_uninstall(gid, delete_saves)).present(self)
 
     def _do_uninstall(self, gid: str, delete_saves: bool) -> None:
-        if self._refuse_if_busy():
+        if self._refuse_if_busy() or self._refuse_if_game_running("desinstalar"):
             return
         self._busy = True
         self.shelf.fade_out(gid, lambda: self._uninstall_start(gid, delete_saves))
@@ -526,7 +541,9 @@ class MainWindow(Adw.ApplicationWindow):
 
     def play(self, game_id: str) -> None:
         game = self.lib.get(game_id)
-        if game:
+        if game and self._busy:
+            self.toast("Aguarde a operação atual terminar para jogar")
+        elif game:
             self.runner.play(game)
 
     def select(self, game_id: str) -> None:

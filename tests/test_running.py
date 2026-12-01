@@ -47,3 +47,20 @@ def test_exe_outside_drive_c_never_matches(cfg, tmp_path):
     proc = tmp_path / "proc"
     _proc(proc, 200, r"C:\Games\Am I Nima\Am I Nima.exe")
     assert not game_process_running("/elsewhere/x.exe", cfg, proc_root=proc)
+
+
+from gamehub.core.running import windows_program_running
+
+
+def test_windows_program_running(tmp_path):
+    proc = tmp_path / "proc"
+    _proc(proc, 1, "/usr/bin/bash")
+    _proc(proc, 2, r"C:\windows\system32\services.exe")
+    _proc(proc, 3, "wineserver")
+    assert windows_program_running(proc) is None
+    _proc(proc, 4, r"C:\Games\Am I Nima\Am I Nima.exe", "-monitor", "1")
+    assert windows_program_running(proc) == "Am I Nima.exe"
+
+
+def test_windows_program_running_no_proc(tmp_path):
+    assert windows_program_running(tmp_path / "missing") is None

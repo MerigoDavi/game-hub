@@ -170,3 +170,25 @@ def test_uninstall_refuses_folder_shared_with_another_game(cfg):
     assert calls == []  # the other game's uninstaller is never run
     assert any("outro jogo" in w for w in warnings)
     assert lib.get("bad") is None and lib.get("am-i-nima") is not None
+
+
+def test_uninstaller_timeout_is_killed(cfg):
+    game, lib, _ = setup(cfg)
+    unins = Path(game.install_dir) / "unins000.exe"
+    unins.write_text("u")
+    game.uninstaller = str(unins)
+    killed = []
+
+    class Hung(FakeProc):
+        def kill(self):
+            killed.append(1)
+
+    b = Bottles(cfg, runner=lambda a: subprocess.CompletedProcess(a, 0, "", ""),
+                popen=lambda argv, **kw: Hung())
+
+    def wait(p):
+        raise subprocess.TimeoutExpired("unins", 600)
+    warnings = uninstall(game, cfg=cfg, lib=lib, bottles=b, delete_saves=False,
+                         wait_uninstaller=wait)
+    assert killed == [1]
+    assert any("falhou" in w for w in warnings)

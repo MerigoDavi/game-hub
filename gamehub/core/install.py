@@ -225,6 +225,8 @@ def _wait_with_progress(
     finally:
         stop.set()
         t.join(timeout=5)
+        if stalled.is_set():
+            t.join()  # let bottles.stop() finish so it can't kill a quick retry
     if stalled.is_set():
         raise InstallFailed("A instalação automática travou")
     return rc
