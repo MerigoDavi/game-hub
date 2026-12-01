@@ -1,0 +1,311 @@
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from gamehub.core import install as inst
+from gamehub.core.bottles import Bottles
+from gamehub.core.detect import Source
+from gamehub.core.install import (
+    InstallFailed,
+    finish_install,
+    import_existing,
+    plan_install,
+    run_install,
+    silent_args,
+    stage_installer,
+)
+from gamehub.core.library import Game, Library
+
+
+class FakeProc:
+    def wait(self, timeout=None):
+        return 0
+
+    def poll(self):
+        return 0
+
+
+class FakeBottles(Bottles):
+    def __init__(self, cfg, on_run=None):
+        super().__init__(cfg, runner=lambda argv: subprocess.CompletedProcess(argv, 0, "", ""))
+        self.on_run = on_run
+        self.runs = []
+        self.added = []
+
+    def run_exe(self, exe, args):
+        self.runs.append((exe, list(args)))
+        if self.on_run:
+            self.on_run(exe, args)
+        return FakeProc()
+
+    def add_program(self, name, exe):
+        self.added.append((name, exe))
+
+
+@pytest.fixture(autouse=True)
+def fast_poll(monkeypatch):
+    monkeypatch.setattr(inst, "POLL_INTERVAL", 0.01)
+
+
+@pytest.fixture
+def lib(cfg):
+    return Library(cfg.library_file)
+
+
+def mkfile(p: Path, data=b"x"):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(data)
+    return p
+
+
+def test_silent_args_inno():
+    assert silent_args("inno", r"C:\Games\X") == [
+        "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", r"/DIR=C:\Games\X"]
+
+
+def test_silent_args_nsis():
+    assert silent_args("nsis", r"C:\Games\X") == ["/S", r"/D=C:\Games\X"]
+
+
+def test_stage_generic_dir_copies_related_only(cfg, tmp_path):
+    home = tmp_path / "home"
+    dl = home / "Downloads"
+    exe = mkfile(dl / "setup.exe")
+    mkfile(dl / "setup-1.bin")
+    mkfile(dl / "data.cab")
+    mkfile(dl / "foo.pdf")
+    src = Source("installer", dl, exe, "Setup")
+    staged_exe, copy = stage_installer(src, cfg, home=home)
+    assert copy == cfg.installers_dir / "setup"
+    assert staged_exe == copy / "setup.exe"
+    assert sorted(p.name for p in copy.iterdir()) == ["data.cab", "setup-1.bin", "setup.exe"]
+
+
+def test_stage_named_folder_copies_all(cfg, tmp_path):
+    home = tmp_path / "home"
+    root = home / "Games" / "Cool Game"
+    exe = mkfile(root / "setup.exe")
+    mkfile(root / "sub" / "a.txt")
+    src = Source("installer", root, exe, "Cool Game")
+    staged_exe, copy = stage_installer(src, cfg, home=home)
+    assert copy == cfg.installers_dir / "Cool Game"
+    assert staged_exe == copy / "setup.exe"
+    assert (copy / "sub" / "a.txt").is_file()
+    # second stage of same name gets a suffix
+    _, copy2 = stage_installer(src, cfg, home=home)
+    assert copy2 == cfg.installers_dir / "Cool Game 2"
+
+
+def test_stage_already_in_installers_dir(cfg):
+    root = cfg.installers_dir / "X"
+    exe = mkfile(root / "setup.exe")
+    staged_exe, copy = stage_installer(Source("installer", root, exe, "X"), cfg)
+    assert (staged_exe, copy) == (exe, None)
+
+
+def test_plan_install_unique(cfg, lib):
+    src = Source("portable", Path("/nope"), None, "X")
+    p = plan_install(src, "Am: I Nima", cfg, lib)
+    assert p.target_dir == cfg.drive_c / "Games" / "Am I Nima"
+    assert p.game_id == "am-i-nima"
+    p.target_dir.mkdir(parents=True)
+    assert plan_install(src, "Am: I Nima", cfg, lib).target_dir.name == "Am I Nima 2"
+
+
+def portable_src(tmp_path):
+    root = tmp_path / "home" / "Am I Nima"
+    exe = mkfile(root / "Am I Nima.exe", b"x" * 100)
+    (root / "Am I Nima_Data").mkdir()
+    mkfile(root / "Am I Nima_Data" / "d.dat")
+    return Source("portable", root, exe, "Am I Nima")
+
+
+def test_install_portable(cfg, lib, tmp_path):
+    b = FakeBottles(cfg)
+    plan = plan_install(portable_src(tmp_path), "Am I Nima", cfg, lib)
+    msgs = []
+    game = run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: msgs.append((m, n)))
+    assert game.status == "ok"
+    assert game.kind == "portable"
+    assert game.exe_path == str(cfg.drive_c / "Games/Am I Nima/Am I Nima.exe")
+    assert game.install_dir == str(cfg.drive_c / "Games/Am I Nima")
+    assert game.size_bytes >= 100
+    assert b.added == [("Am I Nima", Path(game.exe_path))]
+    assert (cfg.apps_dir / "gamehub-am-i-nima.desktop").is_file()
+    assert ("Copiando…", None) in msgs
+    assert lib.get("am-i-nima").status == "ok"
+
+
+def installer_src(tmp_path, content=b"Inno Setup Setup Data"):
+    root = tmp_path / "home" / "Obra Dinn"
+    exe = mkfile(root / "setup.exe", content)
+    return Source("installer", root, exe, "Obra Dinn")
+
+
+def test_install_installer_in_target(cfg, lib, tmp_path):
+    def on_run(exe, args):
+        target = Path(cfg.drive_c / "Games" / "Obra Dinn")
+        mkfile(target / "Obra.exe", b"y" * 50)
+        mkfile(target / "unins000.exe")
+
+    b = FakeBottles(cfg, on_run)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    game = run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    exe, args = b.runs[0]
+    assert exe.parent.parent == cfg.installers_dir
+    assert args == silent_args("inno", r"C:\Games\Obra Dinn")
+    assert game.kind == "installer"
+    assert game.exe_path.endswith("Games/Obra Dinn/Obra.exe")
+    assert game.uninstaller.endswith("unins000.exe")
+    assert game.staged_installer is None
+    assert not (cfg.installers_dir / "Obra Dinn").exists()
+
+
+def test_install_unknown_type_is_interactive(cfg, lib, tmp_path):
+    def on_run(exe, args):
+        mkfile(cfg.drive_c / "Games" / "Obra Dinn" / "Obra.exe")
+
+    b = FakeBottles(cfg, on_run)
+    plan = plan_install(installer_src(tmp_path, b"nothing"), "Obra Dinn", cfg, lib)
+    run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    assert b.runs[0][1] == []
+
+
+def test_install_finds_exe_outside_target(cfg, lib, tmp_path):
+    base = cfg.drive_c / "Program Files (x86)" / "DODI-Repacks" / "X"
+
+    def on_run(exe, args):
+        mkfile(base / "X.exe", b"y" * 50)
+        (base / "X_Data").mkdir()
+        mkfile(base / "X_Data" / "a.dat")
+        mkfile(base / "unins000.exe")
+        mkfile(cfg.drive_c / "windows" / "noise.exe")
+
+    b = FakeBottles(cfg, on_run)
+    plan = plan_install(installer_src(tmp_path), "X", cfg, lib)
+    game = run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    assert game.install_dir == str(base)
+    assert game.exe_path == str(base / "X.exe")
+    assert game.status == "ok"
+
+
+def test_install_failure_marks_failed(cfg, lib, tmp_path):
+    b = FakeBottles(cfg)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    with pytest.raises(InstallFailed):
+        run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    game = lib.get(plan.game_id)
+    assert game.status == "failed"
+    assert game.staged_installer
+    assert Path(game.staged_installer).exists()
+    assert Library(cfg.library_file) is not None
+
+
+def test_install_tie_returns_candidates_then_finish(cfg, lib, tmp_path):
+    def on_run(exe, args):
+        t = cfg.drive_c / "Games" / "Obra Dinn"
+        mkfile(t / "One.exe", b"a" * 10)
+        mkfile(t / "Two.exe", b"a" * 10)
+
+    b = FakeBottles(cfg, on_run)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    res = run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    assert isinstance(res, list) and len(res) == 2
+    game = finish_install(plan, res[0], cfg=cfg, lib=lib, bottles=b)
+    assert game.status == "ok"
+    assert game.exe_path == str(res[0])
+    assert game.staged_installer is None
+
+
+def test_program_name_unique(cfg, lib, tmp_path):
+    cfg.bottle_yml.write_text(yaml.safe_dump({"External_Programs": {"u": {
+        "name": "Am I Nima", "path": "/x/a.exe", "folder": "/x"}}}))
+    b = FakeBottles(cfg)
+    plan = plan_install(portable_src(tmp_path), "Am I Nima", cfg, lib)
+    game = run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    assert game.program_name == "Am I Nima 2"
+    assert b.added[0][0] == "Am I Nima 2"
+
+
+def test_import_existing(cfg, lib):
+    dc = cfg.drive_c
+    nima = dc / "Games/Am I Nima"
+    obra = dc / "Program Files (x86)/DODI-Repacks/Return of the Obra Dinn"
+    mkfile(nima / "Am I Nima.exe")
+    mkfile(obra / "ObraDinn.exe")
+    mkfile(obra / "unins000.exe")
+    cfg.bottle_yml.write_text(yaml.safe_dump({"External_Programs": {
+        "a": {"name": "Am I Nima", "executable": "Am I Nima.exe", "folder": str(nima),
+              "path": str(nima / "Am I Nima.exe")},
+        "b": {"name": "Return of the Obra Dinn", "executable": "ObraDinn.exe",
+              "folder": str(obra), "path": str(obra / "ObraDinn.exe")},
+    }}))
+    cfg.apps_dir.mkdir(parents=True)
+    (cfg.apps_dir / "obra-dinn.desktop").write_text("x")
+    (cfg.apps_dir / "am-i-nima.desktop").write_text("x")
+    b = FakeBottles(cfg)
+    games = import_existing(cfg, lib, b)
+    assert len(games) == 2
+    by = {g.name: g for g in games}
+    assert by["Return of the Obra Dinn"].kind == "installer"
+    assert by["Return of the Obra Dinn"].uninstaller == str(obra / "unins000.exe")
+    assert by["Am I Nima"].kind == "portable"
+    assert by["Am I Nima"].uninstaller is None
+    assert by["Am I Nima"].status == "ok"
+    assert not (cfg.apps_dir / "obra-dinn.desktop").exists()
+    assert (cfg.apps_dir / "gamehub-am-i-nima.desktop").is_file()
+    assert lib.meta["imported"] is True
+    lib2 = Library(cfg.library_file)
+    lib2.load()
+    assert len(lib2.games()) == 2
+    assert import_existing(cfg, lib, b) == []
+
+
+def test_import_skips_existing_program(cfg, lib):
+    nima = cfg.drive_c / "Games/Am I Nima"
+    mkfile(nima / "Am I Nima.exe")
+    cfg.bottle_yml.write_text(yaml.safe_dump({"External_Programs": {
+        "a": {"name": "Am I Nima", "folder": str(nima), "path": str(nima / "Am I Nima.exe")}}}))
+    lib.add(Game(id="x", name="X", bottle="Jogos", program_name="Am I Nima",
+                 exe_path="", install_dir="", kind="portable"))
+    assert import_existing(cfg, lib, FakeBottles(cfg)) == []
+
+
+def test_stage_failure_cleans_partial_copy(cfg, lib, tmp_path, monkeypatch):
+    real_run = subprocess.run
+
+    def bad_run(argv, **kw):
+        if argv and argv[0] == "cp":
+            Path(argv[-1]).mkdir(parents=True, exist_ok=True)
+            raise subprocess.CalledProcessError(1, argv)
+        return real_run(argv, **kw)
+
+    monkeypatch.setattr(inst.subprocess, "run", bad_run)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    with pytest.raises(InstallFailed):
+        run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
+                    progress=lambda m, n: None)
+    assert not (cfg.installers_dir / "Obra Dinn").exists()
+    assert lib.get(plan.game_id).status == "failed"
+
+
+def test_finish_install_failure_marks_failed(cfg, lib, tmp_path):
+    def on_run(exe, args):
+        t = cfg.drive_c / "Games" / "Obra Dinn"
+        mkfile(t / "One.exe", b"a" * 10)
+        mkfile(t / "Two.exe", b"a" * 10)
+
+    b = FakeBottles(cfg, on_run)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    res = run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+
+    def boom(name, exe):
+        raise RuntimeError("nope")
+
+    b.add_program = boom
+    with pytest.raises(InstallFailed) as ei:
+        finish_install(plan, res[0], cfg=cfg, lib=lib, bottles=b)
+    assert isinstance(ei.value.__cause__, RuntimeError)
+    assert lib.get(plan.game_id).status == "failed"
