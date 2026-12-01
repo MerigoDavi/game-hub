@@ -1,0 +1,127 @@
+import shutil
+import subprocess
+from pathlib import Path
+
+from gamehub.core.bottles import Bottles
+from gamehub.core.desktop import write_entry
+from gamehub.core.library import Game, Library
+from gamehub.core.uninstall import uninstall, unity_save_dir
+
+SAMPLE = Path(__file__).parent / "data" / "bottle_sample.yml"
+
+
+class FakeProc:
+    def __init__(self, code=0):
+        self.code = code
+
+    def wait(self, timeout=None):
+        return self.code
+
+
+def setup(cfg, with_saves=True):
+    cfg.bottle_yml.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(SAMPLE, cfg.bottle_yml)
+    inst = cfg.drive_c / "Games" / "Am I Nima"
+    data = inst / "Nima_Data"
+    data.mkdir(parents=True)
+    (data / "app.info").write_text("HO! Games\nAm I Nima\n", encoding="utf-8")
+    (inst / "Am I Nima.exe").write_text("x")
+    saves = cfg.drive_c / "users/steamuser/AppData/LocalLow/HO! Games/Am I Nima"
+    saves.mkdir(parents=True)
+    (saves / "s.dat").write_text("s")
+    (cfg.drive_c / "users/Public").mkdir(parents=True)
+    game = Game(
+        id="am-i-nima", name="Am I Nima", bottle="Jogos", program_name="Am I Nima",
+        exe_path=str(inst / "Am I Nima.exe"), install_dir=str(inst), kind="portable",
+    )
+    lib = Library(cfg.library_file)
+    lib.add(game)
+    lib.save()
+    write_entry(game, "Exec=true", None, cfg.apps_dir)
+    art = cfg.art_dir / game.id
+    art.mkdir(parents=True)
+    (art / "cover.png").write_text("x")
+    return game, lib, saves
+
+
+def mk_bottles(cfg, calls=None, code=0):
+    def popen(argv, **kw):
+        if calls is not None:
+            calls.append(argv)
+        return FakeProc(code)
+
+    return Bottles(cfg, runner=lambda a: subprocess.CompletedProcess(a, 0, "", ""), popen=popen)
+
+
+def test_unity_save_dir(cfg):
+    game, _, saves = setup(cfg)
+    assert unity_save_dir(Path(game.install_dir), cfg.drive_c) == saves
+
+
+def test_unity_save_dir_none(cfg, tmp_path):
+    (cfg.drive_c / "users/steamuser").mkdir(parents=True)
+    empty = cfg.drive_c / "Games/X"
+    empty.mkdir(parents=True)
+    assert unity_save_dir(empty, cfg.drive_c) is None
+
+
+def test_uninstall_portable(cfg):
+    game, lib, saves = setup(cfg)
+    warnings = uninstall(game, cfg=cfg, lib=lib, bottles=mk_bottles(cfg), delete_saves=False)
+    assert warnings == []
+    assert not Path(game.install_dir).exists()
+    assert "Am I Nima" not in {v["name"] for v in Bottles(cfg).programs().values()}
+    assert not (cfg.apps_dir / "gamehub-am-i-nima.desktop").exists()
+    assert not (cfg.art_dir / game.id).exists()
+    assert lib.games() == []
+    lib2 = Library(cfg.library_file)
+    lib2.load()
+    assert lib2.games() == []
+    assert saves.exists()
+
+
+def test_uninstall_deletes_saves_when_asked(cfg):
+    game, lib, saves = setup(cfg)
+    uninstall(game, cfg=cfg, lib=lib, bottles=mk_bottles(cfg), delete_saves=True)
+    assert not saves.exists()
+    assert not Path(game.install_dir).exists()
+
+
+def test_uninstall_runs_uninstaller(cfg):
+    game, lib, _ = setup(cfg)
+    unins = Path(game.install_dir) / "unins000.exe"
+    unins.write_text("x")
+    game.uninstaller = str(unins)
+    calls = []
+    w = uninstall(game, cfg=cfg, lib=lib, bottles=mk_bottles(cfg, calls), delete_saves=False)
+    assert w == []
+    assert "/VERYSILENT" in calls[0] and str(unins) in calls[0]
+
+
+def test_uninstall_uninstaller_fails(cfg):
+    game, lib, _ = setup(cfg)
+    unins = Path(game.install_dir) / "unins000.exe"
+    unins.write_text("x")
+    game.uninstaller = str(unins)
+    w = uninstall(game, cfg=cfg, lib=lib, bottles=mk_bottles(cfg, code=1), delete_saves=False)
+    assert w and not Path(game.install_dir).exists() and lib.games() == []
+
+
+def test_uninstall_missing_folder(cfg):
+    game, lib, _ = setup(cfg)
+    shutil.rmtree(game.install_dir)
+    game.uninstaller = str(Path(game.install_dir) / "unins000.exe")
+    w = uninstall(game, cfg=cfg, lib=lib, bottles=mk_bottles(cfg), delete_saves=False)
+    assert w
+    assert lib.games() == []
+
+
+def test_uninstall_unsafe_dir_continues(cfg, tmp_path):
+    game, lib, _ = setup(cfg)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    game.install_dir = str(outside)
+    w = uninstall(game, cfg=cfg, lib=lib, bottles=mk_bottles(cfg), delete_saves=False)
+    assert w and outside.exists()
+    assert lib.games() == []
+    assert not (cfg.apps_dir / "gamehub-am-i-nima.desktop").exists()

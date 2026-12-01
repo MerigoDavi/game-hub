@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Callable
+
+from gamehub.config import Config
+from gamehub.core.bottles import Bottles
+from gamehub.core.desktop import remove_entry
+from gamehub.core.library import Game, Library
+from gamehub.core.safety import safe_rmtree
+
+INNO_ARGS = ["/VERYSILENT", "/SUPPRESSMSGBOXES"]
+
+
+def unity_save_dir(install_dir: Path, drive_c: Path) -> Path | None:
+    install_dir = Path(install_dir)
+    try:
+        infos = sorted(install_dir.glob("*_Data/app.info"))
+    except OSError:
+        return None
+    if not infos:
+        return None
+    try:
+        text = infos[0].read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return None
+    company, product = lines[0], lines[1]
+    try:
+        users = sorted(
+            p for p in (Path(drive_c) / "users").iterdir()
+            if p.is_dir() and p.name != "Public"
+        )
+    except OSError:
+        return None
+    if not users:
+        return None
+    return users[0] / "AppData" / "LocalLow" / company / product
+
+
+def uninstall(
+    game: Game,
+    *,
+    cfg: Config,
+    lib: Library,
+    bottles: Bottles,
+    delete_saves: bool,
+    wait_uninstaller: Callable[[subprocess.Popen], int] = lambda p: p.wait(timeout=600),
+) -> list[str]:
+    warnings: list[str] = []
+    install_dir = Path(game.install_dir)
+
+    # Resolve save dir before the folder is deleted.
+    save_dir: Path | None = None
+    if delete_saves:
+        if game.save_dir:
+            save_dir = Path(game.save_dir)
+        elif install_dir.exists():
+            try:
+                save_dir = unity_save_dir(install_dir, cfg.drive_c)
+            except Exception:
+                save_dir = None
+
+    if game.uninstaller:
+        fail = "O desinstalador do jogo falhou; removendo a pasta mesmo assim."
+        try:
+            if not Path(game.uninstaller).is_file():
+                warnings.append(
+                    "O desinstalador do jogo não foi encontrado; removendo a pasta mesmo assim."
+                )
+            else:
+                proc = bottles.run_exe(Path(game.uninstaller), INNO_ARGS)
+                if wait_uninstaller(proc) != 0:
+                    warnings.append(fail)
+        except (OSError, subprocess.SubprocessError):
+            warnings.append(fail)
+        except Exception:
+            warnings.append(fail)
+
+    def step(msg: str, fn: Callable[[], object]) -> None:
+        try:
+            fn()
+        except Exception:
+            warnings.append(msg)
+
+    step("Não foi possível remover a pasta do jogo.",
+         lambda: safe_rmtree(install_dir, cfg))
+    if save_dir is not None:
+        step("Não foi possível remover os saves do jogo.",
+             lambda: safe_rmtree(save_dir, cfg, allow_save_dir=True))
+    step("Não foi possível remover o programa do Bottles.",
+         lambda: bottles.remove_program(game.program_name))
+    step("Não foi possível remover o atalho do jogo.",
+         lambda: remove_entry(game.id, cfg.apps_dir))
+    step("Não foi possível remover a arte do jogo.",
+         lambda: safe_rmtree(cfg.art_dir / game.id, cfg))
+    step("Não foi possível atualizar a biblioteca.",
+         lambda: (lib.remove(game.id), lib.save()))
+    return warnings
