@@ -135,7 +135,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _write_desktop(self, game: Game) -> None:
         """Rewrite the .desktop entry (spawns update-desktop-database) off the main thread."""
         snap = dataclasses.replace(game)
-        exec_line = self.bottles.desktop_exec(snap.program_name)
+        exec_line = desktop.launcher_exec(snap.id)
 
         def work() -> None:
             try:
@@ -549,6 +549,9 @@ class MainWindow(Adw.ApplicationWindow):
     def _after_import(self) -> bool:
         self._busy = False
         self._reload_and_flush()
+        for g in self.lib.games():
+            if g.status == "ok":
+                self._write_desktop(g)  # keep shortcuts on the current launcher
         todo = [(g.id, g.name) for g in self.lib.games()
                 if g.status == "ok" and g.art.cover is None]
         if todo:

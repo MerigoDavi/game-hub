@@ -6,6 +6,8 @@ from typing import Callable
 
 from gi.repository import GLib
 
+from gamehub.core.running import game_process_running
+
 
 class GameRunner:
     """Launches games and tracks which ones are running."""
@@ -26,6 +28,10 @@ class GameRunner:
 
     def play(self, game) -> None:
         if game.id in self.running:
+            return
+        # A second copy of some games (e.g. Unity) hangs forever with no window.
+        if game_process_running(game.exe_path, self.bottles.cfg):
+            self.on_error(f"{game.name} já está aberto.")
             return
         self.running.add(game.id)
         self.on_change()

@@ -56,9 +56,11 @@ class Bottles:
         with open(logs / f"{_log_name(log_name)}.log", "ab") as log:
             return self._popen(argv, stdout=log, stderr=subprocess.STDOUT)
 
+    def run_argv(self, program_name: str) -> list[str]:
+        return CLI + ["run", "-b", self.cfg.bottle, "-p", program_name]
+
     def launch(self, program_name: str) -> subprocess.Popen:
-        argv = CLI + ["run", "-b", self.cfg.bottle, "-p", program_name]
-        return self._spawn(argv, program_name)
+        return self._spawn(self.run_argv(program_name), program_name)
 
     def run_exe(self, exe: Path, args: list[str]) -> subprocess.Popen:
         argv = CLI + ["run", "-b", self.cfg.bottle, "-e", str(exe)] + list(args)

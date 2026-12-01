@@ -7,6 +7,14 @@ from gamehub.core.library import Game
 
 LEGACY_DESKTOP = ("obra-dinn.desktop", "am-i-nima.desktop")
 
+REPO_DIR = Path(__file__).resolve().parents[2]
+
+
+def launcher_exec(game_id: str, repo_dir: Path = REPO_DIR) -> str:
+    """Exec line for a game shortcut: goes through gamehub.launch, which refuses
+    to start a second copy of a game that is already running."""
+    return f'env "PYTHONPATH={repo_dir}" python3 -m gamehub.launch {game_id}'
+
 
 def _entry_path(game_id: str, apps_dir: Path) -> Path:
     return Path(apps_dir) / f"gamehub-{game_id}.desktop"

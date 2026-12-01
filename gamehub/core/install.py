@@ -12,7 +12,7 @@ from typing import Callable, Literal
 
 from gamehub.config import Config
 from gamehub.core.bottles import Bottles
-from gamehub.core.desktop import remove_legacy, write_entry
+from gamehub.core.desktop import launcher_exec, remove_legacy, write_entry
 from gamehub.core.detect import (
     Source,
     installer_type,
@@ -307,7 +307,7 @@ def _finish_install(
         )
         game.staged_installer = None
     game.status = "ok"
-    write_entry(game, bottles.desktop_exec(game.program_name), game.art.cover, cfg.apps_dir)
+    write_entry(game, launcher_exec(game.id), game.art.cover, cfg.apps_dir)
     lib.update(game)
     lib.save()
     return game
@@ -340,7 +340,7 @@ def import_existing(cfg: Config, lib: Library, bottles: Bottles) -> list[Game]:
             status="ok",
         )
         lib.add(game)
-        write_entry(game, bottles.desktop_exec(name), None, cfg.apps_dir)
+        write_entry(game, launcher_exec(game.id), None, cfg.apps_dir)
         new.append(game)
         known.add(name)
     remove_legacy(cfg.apps_dir)

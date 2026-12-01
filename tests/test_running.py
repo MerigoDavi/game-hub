@@ -1,0 +1,49 @@
+from pathlib import Path
+
+from gamehub.core.running import game_process_running
+
+
+def _proc(root: Path, pid: int, *args: str) -> None:
+    d = root / str(pid)
+    d.mkdir(parents=True)
+    (d / "cmdline").write_bytes(b"\0".join(a.encode() for a in args) + b"\0")
+
+
+def _exe(cfg) -> str:
+    return str(cfg.drive_c / "Games/Am I Nima/Am I Nima.exe")
+
+
+def test_detects_running_wine_process(cfg, tmp_path):
+    proc = tmp_path / "proc"
+    _proc(proc, 100, "/usr/bin/bash")
+    _proc(proc, 200, r"C:\Games\Am I Nima\Am I Nima.exe")
+    assert game_process_running(_exe(cfg), cfg, proc_root=proc)
+
+
+def test_case_insensitive_windows_path(cfg, tmp_path):
+    proc = tmp_path / "proc"
+    _proc(proc, 200, r"c:\games\am i nima\AM I NIMA.EXE", "-some-arg")
+    assert game_process_running(_exe(cfg), cfg, proc_root=proc)
+
+
+def test_not_running(cfg, tmp_path):
+    proc = tmp_path / "proc"
+    _proc(proc, 100, "/usr/bin/bash")
+    _proc(proc, 300, r"C:\Games\Am I Nima\UnityCrashHandler64.exe", "--attach")
+    # the launcher's own command line mentions the program name but is not the game
+    _proc(proc, 400, "bottles-cli", "run", "-b", "Jogos", "-p", "Am I Nima")
+    assert not game_process_running(_exe(cfg), cfg, proc_root=proc)
+
+
+def test_unreadable_entries_are_skipped(cfg, tmp_path):
+    proc = tmp_path / "proc"
+    (proc / "self").mkdir(parents=True)          # non-numeric entry
+    (proc / "500").mkdir()                       # pid without cmdline (exited)
+    _proc(proc, 200, r"C:\Games\Am I Nima\Am I Nima.exe")
+    assert game_process_running(_exe(cfg), cfg, proc_root=proc)
+
+
+def test_exe_outside_drive_c_never_matches(cfg, tmp_path):
+    proc = tmp_path / "proc"
+    _proc(proc, 200, r"C:\Games\Am I Nima\Am I Nima.exe")
+    assert not game_process_running("/elsewhere/x.exe", cfg, proc_root=proc)
