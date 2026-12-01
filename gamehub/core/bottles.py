@@ -44,6 +44,12 @@ class Bottles:
                 f"bottles-cli add failed ({res.returncode}): {(res.stderr or res.stdout or '').strip()}"
             )
 
+    def stop(self) -> None:
+        try:
+            self._run(CLI + ["stop", "-b", self.cfg.bottle])
+        except Exception:
+            pass
+
     def _spawn(self, argv: list[str], log_name: str) -> subprocess.Popen:
         logs = self.cfg.data_dir / "logs"
         logs.mkdir(parents=True, exist_ok=True)

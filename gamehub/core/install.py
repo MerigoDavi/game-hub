@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import subprocess
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +26,8 @@ from gamehub.core.uninstall import unity_save_dir
 
 INNO_ARGS = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"]
 POLL_INTERVAL = 2.0
+STALL_GRACE = 180  # seconds before stall detection starts (silent runs only)
+STALL_SECONDS = 180  # no target-size change for this long => installer is stuck
 RELATED_SUFFIXES = {".bin", ".doi", ".dat", ".cab"}
 
 
@@ -141,23 +144,47 @@ def _unique_program_name(name: str, bottles: Bottles) -> str:
 
 
 def _wait_with_progress(
-    proc, wait, target: Path, progress: Callable[[str, int | None], None]
+    proc, wait, target: Path, progress: Callable[[str, int | None], None],
+    bottles: Bottles | None = None, stall: bool = False,
 ) -> int:
     stop = threading.Event()
+    stalled = threading.Event()
 
     def poll() -> None:
+        start = time.monotonic()
+        last_size: int | None = None
+        last_change = start
         while not stop.wait(POLL_INTERVAL):
             if proc.poll() is not None:
                 break
-            progress("Instalando…", _dir_size(target) if target.exists() else 0)
+            size = _dir_size(target) if target.exists() else 0
+            progress("Instalando…", size)
+            now = time.monotonic()
+            if size != last_size:
+                last_size, last_change = size, now
+            if stall and now - start >= STALL_GRACE and now - last_change >= STALL_SECONDS:
+                stalled.set()
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+                if bottles is not None:
+                    try:
+                        bottles.stop()
+                    except Exception:
+                        pass
+                break
 
     t = threading.Thread(target=poll, daemon=True)
     t.start()
     try:
-        return wait(proc)
+        rc = wait(proc)
     finally:
         stop.set()
         t.join(timeout=5)
+    if stalled.is_set():
+        raise InstallFailed("A instalação automática travou")
+    return rc
 
 
 def run_install(
@@ -196,7 +223,8 @@ def run_install(
                     args = silent_args(kind, bottles.host_to_win(plan.target_dir))
             before = _snapshot_exes(cfg.drive_c)
             proc = bottles.run_exe(staged_exe, args)
-            _wait_with_progress(proc, wait, plan.target_dir, progress)
+            _wait_with_progress(proc, wait, plan.target_dir, progress,
+                                bottles=bottles, stall=not interactive and bool(args))
         else:
             progress("Copiando…", None)
             plan.target_dir.parent.mkdir(parents=True, exist_ok=True)

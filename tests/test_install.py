@@ -1,3 +1,5 @@
+import threading
+import time
 import subprocess
 from pathlib import Path
 
@@ -309,3 +311,70 @@ def test_finish_install_failure_marks_failed(cfg, lib, tmp_path):
         finish_install(plan, res[0], cfg=cfg, lib=lib, bottles=b)
     assert isinstance(ei.value.__cause__, RuntimeError)
     assert lib.get(plan.game_id).status == "failed"
+
+
+class HangProc:
+    def __init__(self):
+        self.done = threading.Event()
+        self.terminated = False
+
+    def terminate(self):
+        self.terminated = True
+        self.done.set()
+
+    def poll(self):
+        return 0 if self.done.is_set() else None
+
+    def wait(self, timeout=None):
+        self.done.wait(10)
+        return 0
+
+
+class HangBottles(FakeBottles):
+    def __init__(self, cfg, on_run=None):
+        super().__init__(cfg, on_run)
+        self.stopped = 0
+        self.proc = HangProc()
+
+    def run_exe(self, exe, args):
+        self.runs.append((exe, list(args)))
+        if self.on_run:
+            self.on_run(exe, args)
+        return self.proc
+
+    def stop(self):
+        self.stopped += 1
+
+
+def test_silent_stall_raises_and_stops_bottle(cfg, lib, tmp_path, monkeypatch):
+    monkeypatch.setattr(inst, "STALL_GRACE", 0.05)
+    monkeypatch.setattr(inst, "STALL_SECONDS", 0.1)
+    b = HangBottles(cfg)
+    plan = plan_install(installer_src(tmp_path, b"Inno Setup Setup Data"), "Obra Dinn", cfg, lib)
+    with pytest.raises(InstallFailed, match="travou"):
+        run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None,
+                    wait=lambda p: p.wait())
+    assert b.proc.terminated and b.stopped == 1
+    assert lib.get(plan.game_id).status == "failed"
+
+
+def test_growing_target_never_stalls(cfg, lib, tmp_path, monkeypatch):
+    monkeypatch.setattr(inst, "STALL_GRACE", 0.0)
+    monkeypatch.setattr(inst, "STALL_SECONDS", 0.15)
+    b = HangBottles(cfg)
+    target = tmp_path / "t"
+    target.mkdir()
+    stop = threading.Event()
+
+    def grow():
+        n = 0
+        while not stop.is_set():
+            n += 1
+            (target / "f").write_bytes(b"x" * n)
+            time.sleep(0.02)
+    threading.Thread(target=grow, daemon=True).start()
+    threading.Timer(0.6, b.proc.done.set).start()
+    inst._wait_with_progress(b.proc, lambda p: p.wait(), target, lambda m, n: None,
+                             bottles=b, stall=True)
+    stop.set()
+    assert not b.proc.terminated and b.stopped == 0

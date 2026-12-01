@@ -101,3 +101,9 @@ def test_desktop_exec(cfg):
     assert line.startswith("Exec=flatpak run --command=bottles-cli com.usebottles.bottles")
     assert line.endswith('-p "Am I Nima"')
     assert "-b Jogos" in line
+
+
+def test_stop_argv(cfg):
+    b, calls, _ = make(cfg)
+    b.stop()
+    assert calls == [CLI + ["stop", "-b", "Jogos"]]

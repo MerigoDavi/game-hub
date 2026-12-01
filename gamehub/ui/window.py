@@ -42,6 +42,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.selected: str | None = None
         self._busy = False  # a worker owns the library file (private copy) right now
         self._deferred: list = []
+        self._add_open = False
         self.runner = GameRunner(lib, bottles, self.refresh, self.toast, self._mutate)
 
         self.toasts = Adw.ToastOverlay()
@@ -107,6 +108,15 @@ class MainWindow(Adw.ApplicationWindow):
         self.lib.save()
         if refresh:
             self.refresh()
+
+    def _reload_and_flush(self) -> None:
+        """lib.load() from disk then flush; _busy is always cleared."""
+        try:
+            self.lib.load()
+        except Exception:
+            self.toast("Não foi possível ler a biblioteca.")
+        finally:
+            self._flush()
 
     def _flush(self) -> None:
         self._busy = False
@@ -180,10 +190,20 @@ class MainWindow(Adw.ApplicationWindow):
         except (ValueError, OSError) as exc:
             self.toast(str(exc))
             return False
+        if self._add_open:
+            return False
         planned = self.lib.unique_id(src.suggested_name)
         fetch = ArtFetch(src.suggested_name, self.cfg.art_dir / planned)
-        AddDialog(src, fetch, lambda name, f: self._start_install(src, name, f),
-                  self._discard_art).present(self)
+        self._add_open = True
+
+        def confirm(name, f):
+            self._add_open = False
+            self._start_install(src, name, f)
+
+        def cancel(f):
+            self._add_open = False
+            self._discard_art(f)
+        AddDialog(src, fetch, confirm, cancel).present(self)
         return False
 
     def _discard_art(self, fetch: ArtFetch) -> None:
@@ -241,24 +261,25 @@ class MainWindow(Adw.ApplicationWindow):
     def _install_ok(self, plan, fetch, game, interactive=False) -> None:
         if interactive:
             self._cleanup_retry_stage(plan)
-        self.lib.load()
-        self._flush()
+        self._reload_and_flush()
         self._apply_fetched(plan.game_id, fetch)
         self.toast(f"{game.name} instalado")
 
     def _install_error(self, plan, fetch, exc, staged, interactive) -> bool:
-        if isinstance(exc, InstallFailed) and not interactive:
+        if (isinstance(exc, InstallFailed) and not interactive
+                and plan.source.kind == "installer"):
             self._ask_interactive(plan, fetch, staged)
             return False
-        self.lib.load()
-        self._flush()
+        self._reload_and_flush()
         self._discard_art(fetch)
-        self.toast(f"A instalação falhou: {exc}")
+        if plan.source.kind == "portable":
+            self.toast("Não foi possível copiar o jogo.")
+        else:
+            self.toast(f"A instalação falhou: {exc}")
         return False
 
     def _fail_quietly(self, fetch) -> None:
-        self.lib.load()  # on-disk status of an interrupted install is "failed"
-        self._flush()
+        self._reload_and_flush()  # on-disk status of an interrupted install is "failed"
         self._discard_art(fetch)
 
     def _ask_interactive(self, plan, fetch, staged: str | None) -> None:
@@ -341,18 +362,23 @@ class MainWindow(Adw.ApplicationWindow):
             appid, _name, art = res
             dest = Path(fetch.dest)
             target = self.cfg.art_dir / gid
-            if dest.exists() and dest.resolve() != target.resolve():
+            if not dest.exists() or dest.resolve() == target.resolve():
+                self._apply_art(gid, appid, art)
+                return
+
+            def work() -> None:
+                new_art = art
                 try:
                     if target.exists():
-                        shutil.rmtree(target)
+                        safe_rmtree(target, self.cfg)
                     shutil.move(str(dest), str(target))
-                    old = str(dest.resolve())
-                    new = str(target.resolve())
-                    art = type(art)(*(p.replace(old, new, 1) if p else p
-                                      for p in (art.cover, art.hero, art.logo)))
-                except OSError:
+                    old, new = str(dest.resolve()), str(target.resolve())
+                    new_art = type(art)(*(p.replace(old, new, 1) if p else p
+                                          for p in (art.cover, art.hero, art.logo)))
+                except Exception:
                     pass
-            self._apply_art(gid, appid, art)
+                GLib.idle_add(self._apply_art, gid, appid, new_art)
+            threading.Thread(target=work, daemon=True).start()
         fetch.on_done(apply)
 
     # ---- art ------------------------------------------------------------
@@ -447,8 +473,7 @@ class MainWindow(Adw.ApplicationWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def _uninstall_done(self, warnings: list[str]) -> bool:
-        self.lib.load()
-        self._flush()
+        self._reload_and_flush()
         for w in warnings:
             self.toast(w)
         return False
@@ -523,8 +548,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _after_import(self) -> bool:
         self._busy = False
-        self.lib.load()
-        self._flush()
+        self._reload_and_flush()
         todo = [(g.id, g.name) for g in self.lib.games()
                 if g.status == "ok" and g.art.cover is None]
         if todo:
@@ -533,5 +557,8 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _art_worker(self, todo) -> None:
         for gid, name in todo:
-            appid, _steam_name, art = fetch_art(name, self.cfg.art_dir / gid)
+            try:
+                appid, _steam_name, art = fetch_art(name, self.cfg.art_dir / gid)
+            except Exception:
+                continue
             GLib.idle_add(self._apply_art, gid, appid, art)
