@@ -26,8 +26,8 @@ from gamehub.core.uninstall import unity_save_dir
 
 INNO_ARGS = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"]
 POLL_INTERVAL = 2.0
-STALL_GRACE = 180  # seconds before stall detection starts (silent runs only)
-STALL_SECONDS = 180  # no target-size change for this long => installer is stuck
+STALL_GRACE = 300  # seconds before stall detection starts (silent runs only)
+STALL_SECONDS = 300  # no target-size change for this long => installer is stuck
 RELATED_SUFFIXES = {".bin", ".doi", ".dat", ".cab"}
 
 
@@ -143,9 +143,21 @@ def _unique_program_name(name: str, bottles: Bottles) -> str:
     return cand
 
 
+def _activity_size(target: Path, cfg: Config | None) -> int:
+    """Target dir plus the bottle's temp dirs: installers extract there first."""
+    total = _dir_size(target) if target.exists() else 0
+    if cfg is not None:
+        temps = list((cfg.drive_c / "users").glob("*/AppData/Local/Temp"))
+        temps.append(cfg.drive_c / "windows" / "temp")
+        for t in temps:
+            if t.is_dir():
+                total += _dir_size(t)
+    return total
+
+
 def _wait_with_progress(
     proc, wait, target: Path, progress: Callable[[str, int | None], None],
-    bottles: Bottles | None = None, stall: bool = False,
+    bottles: Bottles | None = None, stall: bool = False, cfg: Config | None = None,
 ) -> int:
     stop = threading.Event()
     stalled = threading.Event()
@@ -160,14 +172,19 @@ def _wait_with_progress(
             size = _dir_size(target) if target.exists() else 0
             progress("Instalando…", size)
             now = time.monotonic()
-            if size != last_size:
-                last_size, last_change = size, now
+            activity = _activity_size(target, cfg) if stall else size
+            if activity != last_size:
+                last_size, last_change = activity, now
             if stall and now - start >= STALL_GRACE and now - last_change >= STALL_SECONDS:
                 stalled.set()
                 try:
                     proc.terminate()
+                    proc.wait(timeout=10)
                 except Exception:
-                    pass
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
                 if bottles is not None:
                     try:
                         bottles.stop()
@@ -224,7 +241,7 @@ def run_install(
             before = _snapshot_exes(cfg.drive_c)
             proc = bottles.run_exe(staged_exe, args)
             _wait_with_progress(proc, wait, plan.target_dir, progress,
-                                bottles=bottles, stall=not interactive and bool(args))
+                                bottles=bottles, stall=not interactive and bool(args), cfg=cfg)
         else:
             progress("Copiando…", None)
             plan.target_dir.parent.mkdir(parents=True, exist_ok=True)

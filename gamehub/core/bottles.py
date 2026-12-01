@@ -18,7 +18,7 @@ class BottlesError(RuntimeError):
 
 
 def _default_run(argv: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(argv, capture_output=True, text=True)
+    return subprocess.run(argv, capture_output=True, text=True, timeout=60)
 
 
 def _log_name(name: str) -> str:
