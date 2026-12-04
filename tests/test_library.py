@@ -1,6 +1,5 @@
-from datetime import datetime
-
 import json
+from datetime import datetime
 
 from gamehub.core.library import Art, Game, GameSettings, Library, slugify
 
@@ -193,3 +192,34 @@ def test_update_game_concurrent_writers_lose_nothing(tmp_path):
     assert g.last_played == datetime(2026, 1, 1).isoformat()
     assert b.get("g").favorite is True
     assert a.update_game("missing", lambda g: None) is None
+
+
+def test_update_game_keeps_installing_and_unsaved_games(tmp_path):
+    p = tmp_path / "library.json"
+    a = Library(p)
+    a.add(make_game(status="installing"))
+    a.save()
+    held = a.get("g")
+    a.add(make_game(id="new", name="New", status="queued"))  # not saved yet
+    Library(p).add_playtime("g", 30, datetime(2026, 1, 1))
+    assert Library(p)._read_disk()[1]["g"].status == "installing"
+    assert a.get("g") is held and held.status == "installing"
+    a.add_playtime("g", 5, datetime(2026, 1, 2))  # same Library: refreshed in place
+    assert a.get("g") is held and held.playtime_s == 35 and held.status == "installing"
+    assert a.get("new") is not None
+
+
+def test_save_from_stale_library_keeps_playtime(tmp_path):
+    p = tmp_path / "library.json"
+    a = Library(p)
+    a.add(make_game())
+    a.save()
+    b = Library(p)
+    b.load()
+    b.add_playtime("g", 60, datetime(2026, 1, 1))
+    a.save()
+    c = Library(p)
+    c.load()
+    assert c.get("g").playtime_s == 60
+    assert c.get("g").last_played == datetime(2026, 1, 1).isoformat()
+    assert a.get("g").playtime_s == 60

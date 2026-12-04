@@ -110,22 +110,27 @@ class Library:
         self.meta: dict = {}
         self._games: dict[str, Game] = {}
 
-    def load(self) -> None:
-        self.meta = {}
-        self._games = {}
+    def _read_disk(self) -> tuple[dict, dict[str, Game]]:
+        """Raw read of the file: no startup recovery, nothing touches `self`."""
         if not self.path.is_file():
-            return
+            return {}, {}
         data = json.loads(self.path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError("library file is not a JSON object")
-        self.meta = dict(data.get("meta") or {})
+        games: dict[str, Game] = {}
         for raw in data.get("games") or []:
             game = _game_from(raw)
-            if game is None:
-                continue  # malformed entry: skip it rather than refuse to start
-            if game.status == "installing":
+            if game is not None:  # malformed entry: skip it rather than refuse to start
+                games[game.id] = game
+        return dict(data.get("meta") or {}), games
+
+    def load(self) -> None:
+        self.meta, self._games = {}, {}
+        meta, games = self._read_disk()
+        for game in games.values():
+            if game.status == "installing":  # startup recovery: nothing survives a restart
                 game.status = "failed"
-            self._games[game.id] = game
+        self.meta, self._games = meta, games
 
     def load_or_recover(self) -> str | None:
         """load(); if the file is corrupt, move it aside, start empty and say so."""
@@ -152,18 +157,38 @@ class Library:
 
     def save(self) -> None:
         with self._locked():
-            self._write()
+            try:
+                _, disk = self._read_disk()
+            except (ValueError, OSError):
+                disk = {}
+            for game in self._games.values():
+                other = disk.get(game.id)
+                if other is None:
+                    continue
+                # monotonic fields: another process (the launcher) may have advanced them
+                game.playtime_s = max(game.playtime_s, other.playtime_s)
+                stamps = [t for t in (game.last_played, other.last_played) if t]
+                game.last_played = max(stamps) if stamps else None
+            self._write(self.meta, self._games)
 
     def update_game(self, game_id: str, fn: Callable[[Game], None]) -> Game | None:
-        """Reload from disk, apply `fn` to one game and save, all under the file lock."""
+        """Apply `fn` to one game as stored on disk, under the file lock, and save.
+
+        Only that game is refreshed in memory (in place, so held references stay valid)."""
         with self._locked():
-            self.load()
-            game = self._games.get(game_id)
+            meta, disk = self._read_disk()
+            game = disk.get(game_id)
             if game is None:
                 return None
             fn(game)
-            self._write()
-            return game
+            self._write(meta, disk)
+            mine = self._games.get(game_id)
+            if mine is None:
+                self._games[game_id] = game
+                return game
+            for f in fields(Game):
+                setattr(mine, f.name, getattr(game, f.name))
+            return mine
 
     def add_playtime(self, game_id: str, seconds: int, ended: datetime) -> None:
         def apply(g: Game) -> None:
@@ -172,11 +197,11 @@ class Library:
 
         self.update_game(game_id, apply)
 
-    def _write(self) -> None:
+    def _write(self, meta: dict, games: dict[str, Game]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
-            "meta": self.meta,
-            "games": [asdict(g) for g in self._games.values()],
+            "meta": meta,
+            "games": [asdict(g) for g in games.values()],
         }
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
