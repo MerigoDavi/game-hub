@@ -1,0 +1,19 @@
+# Maintainer: MerigoDavi <https://github.com/MerigoDavi>
+pkgname=game-hub
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Instale e jogue jogos de Windows com poucos cliques (GTK4 + Bottles)"
+arch=('any')
+url="https://github.com/MerigoDavi/game-hub"
+license=('MIT')
+depends=('python>=3.10' 'python-gobject' 'python-yaml' 'gtk4' 'libadwaita>=1.5' 'flatpak')
+optdepends=('libnotify: avisos fora do hub (Forçar abrir)'
+            'xorg-xrandr: escolha de monitor por jogo')
+makedepends=('make')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cd "$srcdir/$pkgname-$pkgver"
+  make install DESTDIR="$pkgdir" PREFIX=/usr
+}

@@ -27,10 +27,10 @@ Windows e macOS não são suportados.
 
    | Distro | Comando |
    |---|---|
-   | Ubuntu / Mint / Debian | `sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 flatpak libnotify-bin x11-xserver-utils` |
-   | Fedora | `sudo dnf install python3-gobject gtk4 libadwaita flatpak libnotify xrandr` |
-   | Arch / Manjaro | `sudo pacman -S --needed python-gobject gtk4 libadwaita flatpak libnotify xorg-xrandr` |
-   | openSUSE | `sudo zypper install python3-gobject typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 flatpak libnotify-tools xrandr` |
+   | Ubuntu / Mint / Debian | `sudo apt install python3-gi python3-yaml gir1.2-gtk-4.0 gir1.2-adw-1 flatpak libnotify-bin x11-xserver-utils` |
+   | Fedora | `sudo dnf install python3-gobject python3-pyyaml gtk4 libadwaita flatpak libnotify xrandr` |
+   | Arch / Manjaro | `sudo pacman -S --needed python-gobject python-yaml gtk4 libadwaita flatpak libnotify xorg-xrandr` |
+   | openSUSE | `sudo zypper install python3-gobject python3-PyYAML typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 flatpak libnotify-tools xrandr` |
 
 2. Baixe o projeto e rode o instalador (não precisa de root):
 

@@ -37,9 +37,6 @@ class GameHubApp(Adw.Application):
             problems: list[str] = []
             cfg = load_config(Path(self.home) if self.home else None, problems)
             lib = Library(cfg.library_file)
-            if not cfg.bottle_yml.is_file():
-                problems.append(f"A garrafa \"{cfg.bottle}\" não foi encontrada no Bottles. "
-                                "Rode ./install.sh na pasta do Game Hub para criá-la.")
             msg = lib.load_or_recover()
             if msg:
                 problems.append(msg)
@@ -47,6 +44,8 @@ class GameHubApp(Adw.Application):
             self.window.start_background()
             for text in problems:
                 self.window.toast(text)
+            if not cfg.bottle_yml.is_file():
+                self.window.offer_setup()
         self.window.present()
 
     def _about(self, *_):

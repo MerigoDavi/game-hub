@@ -611,6 +611,47 @@ class MainWindow(Adw.ApplicationWindow):
         label = dict(self.shelf.monitors).get(number, "monitor automático")
         self.toast(f"{game.name} vai abrir em: {label}")
 
+    # ---- first run: prepare Bottles and the games bottle ----------------
+    def offer_setup(self) -> None:
+        toast = Adw.Toast(title=f"Falta preparar o Bottles e a garrafa \"{self.cfg.bottle}\"",
+                          button_label="Preparar", timeout=0)
+        toast.connect("button-clicked", lambda *_: self.run_setup())
+        self.toasts.add_toast(toast)
+
+    def run_setup(self) -> None:
+        if self._busy:
+            self.toast("Aguarde a operação atual terminar")
+            return
+        self._busy, self._busy_label = True, "Preparando o Bottles… aguarde"
+        self.refresh()
+        threading.Thread(target=self._setup_worker, daemon=True).start()
+
+    def _setup_worker(self) -> None:
+        import os
+        import subprocess
+        script = Path(__file__).resolve().parents[1] / "setup.sh"
+        env = dict(os.environ, GAMEHUB_BOTTLE=self.cfg.bottle)
+        try:
+            r = subprocess.run(["bash", str(script), "--yes"], env=env, text=True,
+                               stdin=subprocess.DEVNULL, capture_output=True, timeout=3600)
+            ok = r.returncode == 0 and self.cfg.bottle_yml.is_file()
+            lines = [ln.removeprefix("[erro]").strip()
+                     for ln in (r.stderr or r.stdout).splitlines() if ln.strip()]
+            detail = lines[0] if lines else "erro desconhecido"
+        except (OSError, subprocess.SubprocessError) as exc:
+            ok, detail = False, str(exc)
+        GLib.idle_add(self._setup_done, ok, detail)
+
+    def _setup_done(self, ok: bool, detail: str) -> bool:
+        self._busy, self._busy_label = False, ""
+        self._reload_and_flush()
+        if ok:
+            self.toast("Tudo pronto! Arraste um jogo para cá para instalar.")
+        else:
+            self.toast(f"Não deu para preparar: {detail}")
+            self.offer_setup()
+        return False
+
     def _offer_force(self, game) -> None:
         toast = Adw.Toast(title=f"{game.name} já está aberto (ou travou)",
                           button_label="Forçar abrir", timeout=8)
