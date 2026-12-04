@@ -8,23 +8,15 @@ Source0:        game-hub-%{version}.tar.gz
 BuildArch:      noarch
 BuildRequires:  make
 
+# Rich dependencies so the same noarch .rpm installs on Fedora and openSUSE.
 Requires:       python3 >= 3.10
+Requires:       python3-gobject
+Requires:       (python3-pyyaml or python3-PyYAML)
+Requires:       (gtk4 >= 4.10 or typelib-1_0-Gtk-4_0 >= 4.10)
+Requires:       (libadwaita >= 1.5 or typelib-1_0-Adw-1 >= 1.5)
 Requires:       flatpak
-%if 0%{?suse_version}
-Requires:       python3-gobject
-Requires:       python3-PyYAML
-Requires:       typelib(Gtk) = 4.0
-Requires:       typelib(Adw) = 1
-Recommends:     libnotify-tools
+Recommends:     (libnotify or libnotify-tools)
 Recommends:     xrandr
-%else
-Requires:       python3-gobject
-Requires:       python3-pyyaml
-Requires:       gtk4 >= 4.10
-Requires:       libadwaita >= 1.5
-Recommends:     libnotify
-Recommends:     xrandr
-%endif
 
 %description
 Aplicativo GTK4/libadwaita que instala, abre e desinstala jogos de Windows

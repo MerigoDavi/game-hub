@@ -23,7 +23,29 @@ Windows e macOS não são suportados.
 
 ## Instalação
 
-1. Instale as dependências da sua distro:
+### Opção 1: pacote da sua distro (recomendado)
+
+Baixe o arquivo da sua distro na página de
+[**Releases**](https://github.com/MerigoDavi/game-hub/releases/latest) e instale.
+As dependências vêm junto.
+
+| Distro | Arquivo | Como instalar |
+|---|---|---|
+| Ubuntu / Mint / Pop!_OS / Debian | `game-hub_X.Y.Z_all.deb` | `sudo apt install ./game-hub_*_all.deb` (ou dois cliques no arquivo) |
+| Fedora | `game-hub-X.Y.Z-1.*.noarch.rpm` | `sudo dnf install ./game-hub-*.noarch.rpm` |
+| openSUSE Tumbleweed | `game-hub-X.Y.Z-1.*.noarch.rpm` | `sudo zypper install --allow-unsigned-rpm ./game-hub-*.noarch.rpm` |
+| Arch / Manjaro / EndeavourOS | `game-hub-X.Y.Z-1-any.pkg.tar.zst` | `sudo pacman -U ./game-hub-*-any.pkg.tar.zst` |
+
+No Arch também dá para compilar com o [`PKGBUILD`](packaging/arch/PKGBUILD):
+`makepkg -si` dentro de `packaging/arch/`.
+
+Depois, abra o **Game Hub** pelo menu de aplicativos. Na primeira vez ele mostra
+**"Preparar"**: clique e ele instala o Bottles (Flathub), cria a garrafa **"Jogos"** e
+libera a pasta `~/Games/Instaladores`. Leva alguns minutos, só na primeira vez.
+
+### Opção 2: direto do código (qualquer distro)
+
+1. Instale as dependências:
 
    | Distro | Comando |
    |---|---|
@@ -32,7 +54,7 @@ Windows e macOS não são suportados.
    | Arch / Manjaro | `sudo pacman -S --needed python-gobject python-yaml gtk4 libadwaita flatpak libnotify xorg-xrandr` |
    | openSUSE | `sudo zypper install python3-gobject python3-PyYAML typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 flatpak libnotify-tools xrandr` |
 
-2. Baixe o projeto e rode o instalador (não precisa de root):
+2. Baixe e rode o instalador (não precisa de root):
 
    ```bash
    git clone https://github.com/MerigoDavi/game-hub.git
@@ -40,19 +62,19 @@ Windows e macOS não são suportados.
    ./install.sh
    ```
 
-   O instalador:
-   - confere as dependências e diz o que falta;
-   - instala o Bottles pelo Flathub, se você ainda não tiver;
-   - cria a garrafa **"Jogos"** (ambiente de jogos), com sites bloqueados (alguns
-     instaladores abrem páginas sozinhos) e controles de PS4/PS5 reconhecidos como controle padrão;
-   - libera a pasta `~/Games/Instaladores` para o Bottles e cria o atalho **Game Hub** no menu.
+   Ele confere as dependências, faz a mesma preparação do botão "Preparar" e cria o
+   atalho **Game Hub** no menu. Para atualizar: `git pull` e reabra o hub.
 
-   Se ele não conseguir criar a garrafa num Bottles recém-instalado, abra o Bottles
-   uma vez, deixe terminar a configuração inicial e rode `./install.sh` de novo.
+### O que a preparação faz
 
-3. Abra o **Game Hub** pelo menu de aplicativos.
+- Instala o Bottles pelo Flathub, se você ainda não tiver.
+- Cria a garrafa **"Jogos"** (ambiente de jogos) com sites bloqueados (alguns instaladores
+  abrem páginas sozinhos) e controles de PS4/PS5 reconhecidos como controle padrão.
+  Uma garrafa que já existe nunca é alterada.
+- Libera a pasta `~/Games/Instaladores` (só leitura) para o Bottles.
 
-Para atualizar: `git pull` dentro da pasta e reabra o hub.
+Se a criação da garrafa falhar num Bottles recém-instalado, abra o Bottles uma vez,
+deixe terminar a configuração inicial e tente de novo.
 
 ## Dicas
 
@@ -76,5 +98,15 @@ Biblioteca e capas ficam em `~/.local/share/game-hub/`.
 ## Desenvolvimento
 
 ```bash
-python3 -m pytest -q
+python3 -m pytest -q                       # testes
+packaging/debian/build-deb.sh              # gera o .deb
+make dist                                  # tarball usado pelo .rpm
 ```
+
+Uma tag `vX.Y.Z` enviada ao GitHub gera os pacotes `.deb`, `.rpm` e Arch e publica
+uma Release automaticamente (veja `.github/workflows/ci.yml`). Lembre de atualizar a
+versão em `pyproject.toml`, `packaging/rpm/game-hub.spec` e `packaging/arch/PKGBUILD`.
+
+## Licença
+
+MIT
