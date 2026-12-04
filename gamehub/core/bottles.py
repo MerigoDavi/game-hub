@@ -124,17 +124,32 @@ class Bottles:
         return value if isinstance(value, str) else ""
 
     def set_runner(self, name: str) -> None:
+        self.backup_yml()
         self._edit("--runner", name)
 
     def installed_dependencies(self) -> list[str]:
         deps = self._load().get("Installed_Dependencies")
         return [d for d in deps if isinstance(d, str)] if isinstance(deps, list) else []
 
+    def _stage_script(self) -> Path:
+        """Copy bottles_deps.py into the Bottles app data dir, which its sandbox always sees
+        (the install dir, e.g. /usr/share, can't be exposed with --filesystem)."""
+        dest_dir = self.cfg.bottles_root.parent.parent / "game-hub"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / DEPS_SCRIPT.name
+        shutil.copyfile(DEPS_SCRIPT, dest)
+        return dest
+
     def install_dependency(self, dep: str, runner: Callable[[list[str]], subprocess.CompletedProcess]
                            | None = None) -> None:
-        """Runs gamehub/bottles_deps.py inside the Bottles Flatpak (headless install)."""
-        argv = ["flatpak", "run", f"--filesystem={DEPS_SCRIPT.parent}:ro", "--command=python3",
-                "com.usebottles.bottles", str(DEPS_SCRIPT), self.cfg.bottle, dep]
+        """Runs bottles_deps.py inside the Bottles Flatpak (headless install)."""
+        self.backup_yml()
+        try:
+            script = self._stage_script()
+        except OSError as exc:
+            raise BottlesError(f"não deu para preparar o instalador: {exc}") from exc
+        argv = ["flatpak", "run", "--command=python3", "com.usebottles.bottles",
+                str(script), self.cfg.bottle, dep]
         res = (runner or _long_run)(argv)
         if res.returncode != 0:
             lines = (res.stderr or res.stdout or "").strip().splitlines()

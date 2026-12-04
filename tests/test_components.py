@@ -54,8 +54,8 @@ def test_set_runner_error(cfg):
 def test_current_runner_and_deps(cfg):
     shutil.copy(SAMPLE, cfg.bottle_yml)
     b, _ = make(cfg)
-    assert b.current_runner() == b.bottle_data()["Runner"]
-    assert isinstance(b.installed_dependencies(), list)
+    assert b.current_runner() == "sys-wine-11.0"
+    assert b.installed_dependencies() == []  # sample has no Installed_Dependencies
 
 
 def test_current_runner_without_yml(cfg):
@@ -63,7 +63,16 @@ def test_current_runner_without_yml(cfg):
     assert b.current_runner() == "" and b.installed_dependencies() == []
 
 
+def test_set_runner_backs_up_yml(cfg):
+    shutil.copy(SAMPLE, cfg.bottle_yml)
+    b, _ = make(cfg)
+    b.set_runner("soda-11.0-10")
+    bak = cfg.bottle_yml.with_name("bottle.yml.gamehub.bak")
+    assert bak.read_bytes() == SAMPLE.read_bytes()
+
+
 def test_install_dependency_argv_and_error(cfg):
+    shutil.copy(SAMPLE, cfg.bottle_yml)
     b, _ = make(cfg)
     seen = []
 
@@ -72,10 +81,11 @@ def test_install_dependency_argv_and_error(cfg):
         return subprocess.CompletedProcess(argv, 0, "", "")
 
     b.install_dependency("allfonts", runner=ok)
-    argv = seen[0]
-    assert argv[:2] == ["flatpak", "run"] and "--command=python3" in argv
-    assert argv[-4:] == ["com.usebottles.bottles", str(DEPS_SCRIPT), cfg.bottle, "allfonts"]
-    assert f"--filesystem={DEPS_SCRIPT.parent}:ro" in argv
+    staged = cfg.bottles_root.parent.parent / "game-hub" / "bottles_deps.py"
+    assert seen[0] == ["flatpak", "run", "--command=python3", "com.usebottles.bottles",
+                       str(staged), cfg.bottle, "allfonts"]
+    assert staged.read_bytes() == DEPS_SCRIPT.read_bytes()
+    assert cfg.bottle_yml.with_name("bottle.yml.gamehub.bak").read_bytes() == SAMPLE.read_bytes()
 
     def bad(argv):
         return subprocess.CompletedProcess(argv, 1, "", "INFO x\ndependência 'zz' não existe\n")
@@ -85,5 +95,7 @@ def test_install_dependency_argv_and_error(cfg):
 
 
 def test_common_deps_shape():
-    assert [d for d, _ in COMMON_DEPS][0] == "vcredist2019"
+    assert COMMON_DEPS == [
+        ("vcredist2019", "Visual C++ 2015–2022"), ("dotnet48", ".NET Framework 4.8"),
+        ("d3dx9", "DirectX 9 (d3dx9)"), ("xact", "Áudio XACT"), ("allfonts", "Fontes do Windows")]
     assert DEPS_SCRIPT.is_file()

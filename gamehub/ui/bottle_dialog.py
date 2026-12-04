@@ -17,10 +17,12 @@ from gamehub.core.components import COMMON_DEPS
 class BottleDialog(Adw.PreferencesDialog):
     """Wine version and common dependencies of the bottle (shared by all games)."""
 
-    def __init__(self, bottles: Bottles, toast: Callable[[str], None]):
+    def __init__(self, bottles: Bottles, toast: Callable[[str], None],
+                 on_busy: Callable[[str | None], None] = lambda _l: None):
         super().__init__(title="Preferências da garrafa", content_width=520, content_height=640)
         self._bottles = bottles
         self._toast = toast
+        self._on_busy = on_busy  # label while a bottle task runs, None when it ends
         self._runners: list[str] = []
         self._current = ""
         self._reverting = False
@@ -115,6 +117,7 @@ class BottleDialog(Adw.PreferencesDialog):
 
     def _switch(self, name: str) -> None:
         self._combo.set_sensitive(False)
+        self._on_busy("Trocando a versão do Wine… aguarde")
 
         def work() -> None:
             try:
@@ -128,12 +131,13 @@ class BottleDialog(Adw.PreferencesDialog):
 
     def _switched(self, name: str, err: str | None) -> bool:
         self._combo.set_sensitive(True)
+        self._on_busy(None)
         if err is None:
             self._current = name
             self._toast(f"Versão do Wine trocada para {name}")
         else:
             self._revert()
-            self._toast("Não consegui trocar a versão do Wine")
+            self._toast(f"Não deu para trocar a versão do Wine: {err}")
         return False
 
     # ---- dependencies --------------------------------------------------
@@ -150,9 +154,10 @@ class BottleDialog(Adw.PreferencesDialog):
         if self._busy_dep:
             return
         self._busy_dep = dep
+        self._on_busy("Instalando dependência… aguarde")
+        done = set(self._bottles.installed_dependencies())
         for other in self._rows:
-            self._show_state(other, other in self._bottles.installed_dependencies(),
-                             busy=other == dep)
+            self._show_state(other, other in done, busy=other == dep)
 
         def work() -> None:
             try:
@@ -166,11 +171,13 @@ class BottleDialog(Adw.PreferencesDialog):
 
     def _installed(self, dep: str, err: str | None) -> bool:
         self._busy_dep = None
+        self._on_busy(None)
         done = set(self._bottles.installed_dependencies())
         for other in self._rows:
             self._show_state(other, other in done)
         label = self._rows[dep][0].get_title()
-        self._toast(f"{label} instalado" if err is None else f"Não consegui instalar {label}")
+        self._toast(f"{label} instalado" if err is None
+                    else f"Não deu para instalar {label}: {err}")
         return False
 
     def _open_bottles(self) -> None:

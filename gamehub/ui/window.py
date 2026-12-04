@@ -616,11 +616,19 @@ class MainWindow(Adw.ApplicationWindow):
         label = dict(self.shelf.monitors).get(number, "monitor automático")
         self.toast(f"{game.name} vai abrir em: {label}")
 
+    def _bottle_task(self, label: str | None) -> None:
+        """A bottle change is running (label) or finished (None): block games meanwhile."""
+        if label is None:
+            self._flush()
+        else:
+            self._busy, self._busy_label = True, label
+            self.refresh()
+
     def open_bottle_prefs(self) -> None:
         if self._busy or self.runner.running:
             self.toast("Feche os jogos e espere as tarefas terminarem para mexer na garrafa")
             return
-        BottleDialog(self.bottles, self.toast).present(self)
+        BottleDialog(self.bottles, self.toast, self._bottle_task).present(self)
 
     def open_properties(self, game_id: str) -> None:
         game = self.lib.get(game_id)
