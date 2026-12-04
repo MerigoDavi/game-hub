@@ -15,9 +15,9 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 from gamehub.core import desktop, perf
 from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
+from gamehub.core.gamesettings import program_options
 from gamehub.core.install import (InstallFailed, finish_install, plan_install, retry_plan,
                                   run_install)
-from gamehub.core.gamesettings import program_options
 from gamehub.core.library import Game, Library
 from gamehub.core.queue import InstallQueue
 from gamehub.core.running import windows_program_running
@@ -621,7 +621,10 @@ class MainWindow(Adw.ApplicationWindow):
         if self.runner.is_running(game_id):
             self.toast("Feche o jogo para mudar as propriedades")
             return
-        PropertiesDialog(game, lambda s: self._save_properties(game_id, s)).present(self)
+        PropertiesDialog(
+            game, lambda s: self._save_properties(game_id, s),
+            on_invalid_env=lambda: self.toast(
+                "Variáveis de ambiente inválidas; mantive as anteriores.")).present(self)
 
     def _save_properties(self, game_id: str, settings) -> None:
         game = self.lib.update_game(game_id, lambda g: setattr(g, "settings", settings))

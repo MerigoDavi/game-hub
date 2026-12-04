@@ -43,10 +43,12 @@ def probe_mangohud() -> tuple[str | None, bool]:
 class PropertiesDialog(Adw.PreferencesDialog):
     """Per-game options. Changes are applied when the dialog closes."""
 
-    def __init__(self, game, on_save: Callable[[GameSettings], None]):
+    def __init__(self, game, on_save: Callable[[GameSettings], None],
+                 on_invalid_env: Callable[[], None] | None = None):
         super().__init__(title="Propriedades", content_width=520, content_height=640)
         self._original: GameSettings = game.settings
         self._on_save = on_save
+        self._on_invalid_env = on_invalid_env
         s = self._original
         self._branch: str | None = None
 
@@ -67,9 +69,14 @@ class PropertiesDialog(Adw.PreferencesDialog):
         self._mango = self._switch(screen, "Mostrar FPS (MangoHud)",
                                    "Exibe desempenho em tempo real sobre o jogo", s.mangohud)
         self._install_btn = Gtk.Button(label="Instalar", valign=Gtk.Align.CENTER,
-                                       visible=False, css_classes=["suggested-action"])
+                                       css_classes=["suggested-action"])
         self._install_btn.connect("clicked", lambda *_: self._install_mangohud())
-        self._mango.add_suffix(self._install_btn)
+        # own row: a suffix of the (insensitive) switch row would be insensitive too
+        self._install_row = Adw.ActionRow(title="MangoHud não está instalado",
+                                          subtitle="Baixa uma vez e vale para todos os jogos",
+                                          visible=False)
+        self._install_row.add_suffix(self._install_btn)
+        screen.add(self._install_row)
         self._mango.set_sensitive(False)
         self._mango.set_subtitle("Verificando…")
 
@@ -128,11 +135,11 @@ class PropertiesDialog(Adw.PreferencesDialog):
         elif present:
             self._mango.set_subtitle("Exibe desempenho em tempo real sobre o jogo")
             self._mango.set_sensitive(True)
-            self._install_btn.set_visible(False)
+            self._install_row.set_visible(False)
         else:
-            self._mango.set_subtitle("Precisa ser instalado primeiro")
+            self._mango.set_subtitle("Exibe desempenho em tempo real sobre o jogo")
             self._mango.set_sensitive(False)
-            self._install_btn.set_visible(True)
+            self._install_row.set_visible(True)
             self._install_btn.set_sensitive(True)
             self._install_btn.set_label("Instalar")
 
@@ -189,5 +196,7 @@ class PropertiesDialog(Adw.PreferencesDialog):
 
     def _save(self) -> None:
         new = self.collect()
+        if self._error.get_visible() and self._on_invalid_env:
+            self._on_invalid_env()
         if new != self._original:
             self._on_save(new)
