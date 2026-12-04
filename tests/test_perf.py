@@ -58,3 +58,16 @@ def test_apply_calls_cli_per_key(cfg):
     n = len(calls)
     assert perf.apply(b, has_ntsync=False) is False
     assert len(calls) == n
+
+
+def test_apply_backs_up_original_once(cfg):
+    b, _ = _bottles(cfg)
+    original = cfg.bottle_yml.read_text()
+    perf.apply(b, has_ntsync=True)
+    bak = cfg.bottle_yml.with_name(cfg.bottle_yml.name + ".gamehub.bak")
+    assert bak.read_text() == original
+
+
+def test_missing_non_dict_sections_are_empty():
+    params, env = perf.missing({"Parameters": "x", "Environment_Variables": []}, True)
+    assert params["dxvk"] is True and env == perf.WANTED_ENV

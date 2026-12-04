@@ -80,10 +80,12 @@ class Bottles:
     def bottle_data(self) -> dict:
         return self._load()
 
-    def _edit(self, *flag: str) -> None:
+    def backup_yml(self) -> None:
         yml = self.cfg.bottle_yml
         if yml.is_file():
             shutil.copy2(yml, yml.with_name(yml.name + ".gamehub.bak"))
+
+    def _edit(self, *flag: str) -> None:
         res = self._run(CLI + ["edit", "-b", self.cfg.bottle, *flag])
         if res.returncode != 0:
             raise BottlesError(

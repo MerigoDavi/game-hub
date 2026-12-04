@@ -14,8 +14,10 @@ def wanted_params(has_ntsync: bool) -> dict[str, object]:
 
 
 def missing(bottle_data: dict, has_ntsync: bool) -> tuple[dict, dict]:
-    current = bottle_data.get("Parameters") or {}
-    envs = bottle_data.get("Environment_Variables") or {}
+    current = bottle_data.get("Parameters")
+    envs = bottle_data.get("Environment_Variables")
+    current = current if isinstance(current, dict) else {}
+    envs = envs if isinstance(envs, dict) else {}
     params: dict[str, object] = {}
     for key, want in wanted_params(has_ntsync).items():
         have = current.get(key)
@@ -32,6 +34,8 @@ def apply(bottles: Bottles, has_ntsync: bool | None = None) -> bool:
     if has_ntsync is None:
         has_ntsync = Path("/dev/ntsync").exists()
     params, env = missing(bottles.bottle_data(), has_ntsync)
+    if params or env:
+        bottles.backup_yml()  # one backup of the original, before the first edit
     if params:
         bottles.edit_params(params)
     for key, value in env.items():
