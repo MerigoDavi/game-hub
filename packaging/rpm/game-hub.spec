@@ -12,8 +12,8 @@ BuildRequires:  make
 Requires:       python3 >= 3.10
 Requires:       python3-gobject
 Requires:       (python3-pyyaml or python3-PyYAML)
-Requires:       (gtk4 >= 4.10 or typelib-1_0-Gtk-4_0 >= 4.10)
-Requires:       (libadwaita >= 1.5 or typelib-1_0-Adw-1 >= 1.5)
+Requires:       (typelib-1_0-Gtk-4_0 >= 4.10 if openSUSE-release else gtk4 >= 4.10)
+Requires:       (typelib-1_0-Adw-1 >= 1.5 if openSUSE-release else libadwaita >= 1.5)
 Requires:       flatpak
 Recommends:     (libnotify or libnotify-tools)
 Recommends:     xrandr
