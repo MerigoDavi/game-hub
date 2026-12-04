@@ -1,0 +1,55 @@
+"""Max-performance defaults for the games bottle. Additive only: never turns anything off."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from gamehub.core.bottles import Bottles
+
+WANTED_ENV = {"WINE_LARGE_ADDRESS_AWARE": "1"}
+
+
+def wanted_params(has_ntsync: bool) -> dict[str, object]:
+    return {"gamemode": True, "discrete_gpu": True, "dxvk": True, "vkd3d": True,
+            "sync": "ntsync" if has_ntsync else "fsync"}
+
+
+def missing(bottle_data: dict, has_ntsync: bool) -> tuple[dict, dict]:
+    current = bottle_data.get("Parameters") or {}
+    envs = bottle_data.get("Environment_Variables") or {}
+    params: dict[str, object] = {}
+    for key, want in wanted_params(has_ntsync).items():
+        have = current.get(key)
+        if key == "sync":
+            if have in (None, "wine"):
+                params[key] = want
+        elif not have:
+            params[key] = want
+    env = {k: v for k, v in WANTED_ENV.items() if k not in envs}
+    return params, env
+
+
+def apply(bottles: Bottles, has_ntsync: bool | None = None) -> bool:
+    if has_ntsync is None:
+        has_ntsync = Path("/dev/ntsync").exists()
+    params, env = missing(bottles.bottle_data(), has_ntsync)
+    if params:
+        bottles.edit_params(params)
+    for key, value in env.items():
+        bottles.add_env(key, value)
+    return bool(params or env)
+
+
+def main() -> int:
+    from gamehub.config import load_config
+
+    try:
+        changed = apply(Bottles(load_config()))
+        print("Garrafa ajustada para desempenho máximo." if changed
+              else "Garrafa já estava no desempenho máximo.")
+    except Exception as exc:  # setup must go on
+        print(f"Não consegui ajustar a garrafa: {exc}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

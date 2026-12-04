@@ -12,7 +12,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from gamehub.core import desktop
+from gamehub.core import desktop, perf
 from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.install import (InstallFailed, finish_install, plan_install, retry_plan,
@@ -737,6 +737,24 @@ class MainWindow(Adw.ApplicationWindow):
                 if g.status == "ok" and g.art.cover is None]
         if todo:
             threading.Thread(target=self._art_worker, args=(todo,), daemon=True).start()
+        if not getattr(self, "_perf_started", False):
+            self._perf_started = True
+            threading.Thread(target=self._perf_worker, daemon=True).start()
+        return False
+
+    def _perf_worker(self) -> None:
+        try:
+            changed = perf.apply(self.bottles)
+        except Exception:
+            return
+        if changed:
+            GLib.idle_add(self._perf_done)
+
+    def _perf_done(self) -> bool:
+        if not self.lib.meta.get("perf_applied"):
+            self.lib.meta["perf_applied"] = True
+            self.lib.save()
+            self.toast("Garrafa ajustada para desempenho máximo")
         return False
 
     def _art_worker(self, todo) -> None:

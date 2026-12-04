@@ -77,6 +77,27 @@ class Bottles:
             return {}
         return data if isinstance(data, dict) else {}
 
+    def bottle_data(self) -> dict:
+        return self._load()
+
+    def _edit(self, *flag: str) -> None:
+        yml = self.cfg.bottle_yml
+        if yml.is_file():
+            shutil.copy2(yml, yml.with_name(yml.name + ".gamehub.bak"))
+        res = self._run(CLI + ["edit", "-b", self.cfg.bottle, *flag])
+        if res.returncode != 0:
+            raise BottlesError(
+                f"bottles-cli edit failed ({res.returncode}): {(res.stderr or res.stdout or '').strip()}"
+            )
+
+    def edit_params(self, params: dict) -> None:
+        for key, value in params.items():
+            text = str(value).lower() if isinstance(value, bool) else str(value)
+            self._edit("--params", f"{key}:{text}")
+
+    def add_env(self, key: str, value: str) -> None:
+        self._edit("--env-var", f"{key}={value}")
+
     def programs(self) -> dict[str, dict]:
         return dict(self._load().get("External_Programs") or {})
 

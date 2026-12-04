@@ -99,3 +99,7 @@ else
     bottles_cli reg add -b "$BOTTLE" -k 'HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\winebus' \
         -v DisableHidraw -d 1 -t REG_DWORD || warn "Não consegui ajustar o suporte a controles."
 fi
+
+# 4. Desempenho máximo (só liga o que falta; nunca desliga nada) --------------------
+PYTHONPATH="$(dirname "$0")/.." python3 -m gamehub.core.perf \
+    || warn "Não consegui ajustar a garrafa para desempenho máximo."
