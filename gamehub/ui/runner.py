@@ -6,8 +6,8 @@ from typing import Callable
 
 from gi.repository import GLib
 
-from gamehub.core.monitor import launch_args
 from gamehub.core.running import force_stop, game_process_running
+from gamehub.core.session import SessionResult, play as _play
 
 
 class GameRunner:
@@ -16,11 +16,13 @@ class GameRunner:
     def __init__(self, lib, bottles, on_change: Callable[[], None],
                  on_error: Callable[[str], None],
                  mutate: Callable[[Callable[[], None]], None] | None = None,
-                 on_already_open: Callable[[object], None] | None = None):
+                 on_already_open: Callable[[object], None] | None = None,
+                 on_finished: Callable[[str, SessionResult | None, str | None], None] | None = None):
         self.lib = lib
         self.bottles = bottles
         self.on_change = on_change
         self.on_error = on_error
+        self.on_finished = on_finished or self._default_finished
         # mutate(fn): run fn then save the library (may be deferred by the window)
         self.mutate = mutate or (lambda fn: (fn(), self.lib.save()))
         self.running: set[str] = set()
@@ -44,7 +46,7 @@ class GameRunner:
         gen = self._gen[game.id] = self._gen.get(game.id, 0) + 1
         self.on_change()
         threading.Thread(target=self._work,
-                         args=(game.id, game.program_name, launch_args(game), gen),
+                         args=(game, gen),
                          daemon=True).start()
 
     def force_play(self, game) -> None:
@@ -71,22 +73,29 @@ class GameRunner:
         self.on_change()
         return False
 
-    def _work(self, game_id: str, program: str, extra_args: list[str], gen: int) -> None:
-        error = None
+    def _work(self, game, gen: int) -> None:
+        result = error = None
         try:
-            self.bottles.launch(program, extra_args).wait()
+            result = _play(game, cfg=self.bottles.cfg, bottles=self.bottles)
         except Exception as exc:  # launch failure must not kill the UI
             error = str(exc)
-        GLib.idle_add(self._finished, game_id, error, gen)
+        GLib.idle_add(self._finished, game.id, result, error, gen)
 
-    def _finished(self, game_id: str, error: str | None, gen: int = 0) -> bool:
+    def _default_finished(self, game_id: str, result: SessionResult | None,
+                          error: str | None) -> None:
+        if error:
+            self.on_error(f"Não foi possível iniciar o jogo: {error}")
+
+    def _finished(self, game_id: str, result: SessionResult | None, error: str | None,
+                  gen: int = 0) -> bool:
         if gen != self._gen.get(game_id, 0):
             return False  # a run that "Forçar abrir" already killed
         self.running.discard(game_id)
-        if error:
-            self.on_error(f"Não foi possível iniciar o jogo: {error}")
-        else:
-            when = datetime.now()
-            self.mutate(lambda: self.lib.get(game_id) and self.lib.mark_played(game_id, when))
+        game = self.lib.get(game_id)
+        if result is not None and game is not None:
+            # session.play already saved this to disk; mirror it in memory (save() max-merges)
+            game.playtime_s += result.seconds
+            game.last_played = datetime.now().isoformat()
+        self.on_finished(game_id, result, error)
         self.on_change()
         return False

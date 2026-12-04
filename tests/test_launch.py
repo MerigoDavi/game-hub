@@ -1,8 +1,13 @@
 import json
 
 from gamehub import launch
+from gamehub.core import session
 from gamehub.core.desktop import launcher_exec
 from gamehub.core.library import Game, Library
+
+
+def _R(seconds=60):
+    return session.SessionResult(seconds=seconds, returncode=0, quick_exit=seconds < 15)
 
 
 def _setup(cfg):
@@ -17,7 +22,7 @@ def test_launch_execs_bottles_when_not_running(cfg):
     _setup(cfg)
     calls = {}
     rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: False,
-                     execvp=lambda f, argv: calls.setdefault("argv", argv),
+                     play=lambda g, **kw: calls.setdefault("argv", session.launch_argv(g, kw["bottles"])) and _R(),
                      notify=lambda msg: calls.setdefault("notify", msg))
     assert rc == 0
     assert calls["argv"][-4:] == ["-b", "Jogos", "-p", "Am I Nima"]
@@ -28,7 +33,7 @@ def test_launch_refuses_second_copy(cfg):
     _setup(cfg)
     calls = {}
     rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: True,
-                     execvp=lambda f, argv: calls.setdefault("argv", argv),
+                     play=lambda g, **kw: calls.setdefault("argv", session.launch_argv(g, kw["bottles"])) and _R(),
                      notify=lambda msg: None,
                      ask_force=lambda msg: (calls.setdefault("asked", msg), False)[1])
     assert rc == 0
@@ -40,7 +45,7 @@ def test_launch_unknown_game(cfg):
     _setup(cfg)
     msgs = []
     rc = launch.main(["nope"], cfg=cfg, is_running=lambda exe, c: False,
-                     execvp=lambda f, argv: None, notify=msgs.append)
+                     play=lambda g, **kw: _R(), notify=msgs.append)
     assert rc == 1
     assert msgs == ["Jogo não encontrado na biblioteca do Game Hub."]
 
@@ -61,7 +66,7 @@ def test_launch_passes_monitor_args(cfg):
     lib.save()
     calls = {}
     launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: False,
-                execvp=lambda f, argv: calls.setdefault("argv", argv), notify=lambda m: None)
+                play=lambda g, **kw: calls.setdefault("argv", session.launch_argv(g, kw["bottles"])) and _R(), notify=lambda m: None)
     assert calls["argv"][-7:] == ["--", "-monitor", "1", "-screen-fullscreen", "1",
                                   "-window-mode", "borderless"]
 
@@ -70,7 +75,7 @@ def test_launch_force_when_user_asks(cfg):
     _setup(cfg)
     calls = {}
     rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: True,
-                     execvp=lambda f, argv: calls.setdefault("argv", argv),
+                     play=lambda g, **kw: calls.setdefault("argv", session.launch_argv(g, kw["bottles"])) and _R(),
                      notify=lambda msg: None, ask_force=lambda msg: True,
                      force=lambda b: calls.setdefault("forced", True) or True)
     assert rc == 0 and calls["forced"] and calls["argv"][-1] == "Am I Nima"
@@ -80,6 +85,16 @@ def test_launch_force_fails(cfg):
     _setup(cfg)
     msgs, calls = [], {}
     rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: True,
-                     execvp=lambda f, argv: calls.setdefault("argv", argv),
+                     play=lambda g, **kw: calls.setdefault("argv", session.launch_argv(g, kw["bottles"])) and _R(),
                      notify=msgs.append, ask_force=lambda msg: True, force=lambda b: False)
     assert rc == 1 and "argv" not in calls and msgs
+
+
+def test_launch_notifies_quick_exit(cfg):
+    _setup(cfg)
+    msgs = []
+    rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: False,
+                     play=lambda g, **kw: _R(3), notify=msgs.append)
+    assert rc == 0
+    assert msgs == ["Am I Nima fechou logo depois de abrir. "
+                    "Abra o Game Hub para ver o diagnóstico."]

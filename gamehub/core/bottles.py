@@ -57,8 +57,10 @@ class Bottles:
         with open(logs / f"{_log_name(log_name)}.log", "ab") as log:
             return self._popen(argv, stdout=log, stderr=subprocess.STDOUT)
 
-    def run_argv(self, program_name: str, extra_args: list[str] | tuple = ()) -> list[str]:
-        argv = CLI + ["run", "-b", self.cfg.bottle, "-p", program_name]
+    def run_argv(self, program_name: str, extra_args: list[str] | tuple = (), *,
+                 offline: bool = False) -> list[str]:
+        base = CLI[:2] + ["--unshare=network"] + CLI[2:] if offline else list(CLI)
+        argv = base + ["run", "-b", self.cfg.bottle, "-p", program_name]
         if extra_args:
             argv += ["--", *extra_args]  # "--" so bottles-cli doesn't parse "-monitor" itself
         return argv

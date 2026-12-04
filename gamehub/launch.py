@@ -12,8 +12,8 @@ from typing import Callable
 from gamehub.config import Config, load_config
 from gamehub.core.bottles import Bottles
 from gamehub.core.library import Library
-from gamehub.core.monitor import launch_args
 from gamehub.core.running import force_stop, game_process_running
+from gamehub.core.session import play as _play
 
 
 def _notify(message: str) -> None:
@@ -38,7 +38,7 @@ def _ask_force(message: str) -> bool:
 
 def main(argv: list[str], *, cfg: Config | None = None,
          is_running: Callable[[str, Config], bool] = game_process_running,
-         execvp: Callable[[str, list[str]], object] = os.execvp,
+         play: Callable[..., object] = _play,
          notify: Callable[[str], None] = _notify,
          ask_force: Callable[[str], bool] = _ask_force,
          force: Callable[[Bottles], bool] = force_stop) -> int:
@@ -64,8 +64,10 @@ def main(argv: list[str], *, cfg: Config | None = None,
         if not force(Bottles(cfg)):
             notify("Não foi possível fechar os jogos abertos.")
             return 1
-    cmd = Bottles(cfg).run_argv(game.program_name, launch_args(game))
-    execvp(cmd[0], cmd)
+    result = play(game, cfg=cfg, bottles=Bottles(cfg))
+    if getattr(result, "quick_exit", False):
+        notify(f"{game.name} fechou logo depois de abrir. "
+               "Abra o Game Hub para ver o diagnóstico.")
     return 0
 
 
