@@ -1,6 +1,8 @@
 from datetime import datetime
 
-from gamehub.core.library import Art, Game, Library, slugify
+import json
+
+from gamehub.core.library import Art, Game, GameSettings, Library, slugify
 
 
 def make_game(**kw):
@@ -119,3 +121,75 @@ def test_load_or_recover_non_object(tmp_path):
     p = tmp_path / "l.json"
     p.write_text("[1, 2]")
     assert Library(p).load_or_recover()
+
+
+def _raw_game(**kw):
+    raw = dict(id="g", name="G", bottle="Jogos", program_name="G", exe_path="C:/g.exe",
+               install_dir="C:/G", kind="installer")
+    raw.update(kw)
+    return raw
+
+
+def _write(path, games):
+    path.write_text(json.dumps({"meta": {}, "games": games}), encoding="utf-8")
+
+
+def test_old_library_gets_default_settings(tmp_path):
+    p = tmp_path / "library.json"
+    _write(p, [_raw_game()])
+    lib = Library(p)
+    lib.load()
+    g = lib.get("g")
+    assert g.settings == GameSettings()
+    assert g.playtime_s == 0
+    assert g.favorite is False
+
+
+def test_settings_roundtrip(tmp_path):
+    p = tmp_path / "library.json"
+    lib = Library(p)
+    lib.add(make_game(settings=GameSettings(env={"DXVK_HUD": "fps"}, offline=True)))
+    lib.save()
+    lib2 = Library(p)
+    lib2.load()
+    s = lib2.get("g").settings
+    assert s.env == {"DXVK_HUD": "fps"} and s.offline is True
+
+
+def test_bad_settings_types_fall_back(tmp_path):
+    p = tmp_path / "library.json"
+    _write(p, [_raw_game(id="a", settings="lixo"),
+               _raw_game(id="b", settings={"gamemode": "x", "nope": 1, "fsr": True,
+                                           "env": {"A": 1}})])
+    lib = Library(p)
+    lib.load()
+    assert lib.get("a").settings == GameSettings()
+    b = lib.get("b").settings
+    assert b.gamemode is True and b.env == {} and b.fsr is True
+
+
+def test_unknown_category_becomes_none(tmp_path):
+    p = tmp_path / "library.json"
+    _write(p, [_raw_game(id="a", category="xyz"), _raw_game(id="b", category="jogando")])
+    lib = Library(p)
+    lib.load()
+    assert lib.get("a").category is None
+    assert lib.get("b").category == "jogando"
+
+
+def test_update_game_concurrent_writers_lose_nothing(tmp_path):
+    p = tmp_path / "library.json"
+    a = Library(p)
+    a.add(make_game())
+    a.save()
+    b = Library(p)
+    b.load()
+    a.update_game("g", lambda g: setattr(g, "favorite", True))
+    b.add_playtime("g", 60, datetime(2026, 1, 1))
+    c = Library(p)
+    c.load()
+    g = c.get("g")
+    assert g.favorite is True and g.playtime_s == 60
+    assert g.last_played == datetime(2026, 1, 1).isoformat()
+    assert b.get("g").favorite is True
+    assert a.update_game("missing", lambda g: None) is None

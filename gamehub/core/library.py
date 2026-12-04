@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
 import unicodedata
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Callable, Iterator, Literal
 
 
 @dataclass
@@ -15,6 +17,22 @@ class Art:
     cover: str | None = None
     hero: str | None = None
     logo: str | None = None
+
+
+CATEGORIES = ("jogando", "quero-jogar", "terminados")
+
+
+@dataclass
+class GameSettings:
+    gamemode: bool = True
+    discrete_gpu: bool = True
+    dxvk: bool = True
+    vkd3d: bool = True
+    fsr: bool = False
+    mangohud: bool = False
+    offline: bool = False
+    env: dict[str, str] = field(default_factory=dict)
+    args: str = ""
 
 
 @dataclass
@@ -36,6 +54,10 @@ class Game:
     status: Literal["ok", "installing", "failed", "queued"] = "ok"  # queued: shelf only
     staged_installer: str | None = None
     monitor: int | None = None  # 1-based monitor for Unity games; None = automatic
+    settings: GameSettings = field(default_factory=GameSettings)
+    playtime_s: int = 0
+    favorite: bool = False
+    category: str | None = None
 
 
 def slugify(name: str) -> str:
@@ -48,6 +70,25 @@ _GAME_FIELDS = {f.name for f in fields(Game)}
 _ART_FIELDS = {f.name for f in fields(Art)}
 
 
+def _settings_from(raw) -> GameSettings:
+    """Keep a value only when its type matches the default's; anything else falls back."""
+    out = GameSettings()
+    if not isinstance(raw, dict):
+        return out
+    for f in fields(GameSettings):
+        if f.name not in raw:
+            continue
+        value = raw[f.name]
+        if f.name == "env":
+            if isinstance(value, dict) and all(
+                isinstance(k, str) and isinstance(v, str) for k, v in value.items()
+            ):
+                out.env = dict(value)
+        elif type(value) is type(getattr(out, f.name)):
+            setattr(out, f.name, value)
+    return out
+
+
 def _game_from(raw) -> Game | None:
     if not isinstance(raw, dict):
         return None
@@ -55,6 +96,9 @@ def _game_from(raw) -> Game | None:
         known = {k: v for k, v in raw.items() if k in _GAME_FIELDS}
         art = raw.get("art") if isinstance(raw.get("art"), dict) else {}
         known["art"] = Art(**{k: v for k, v in art.items() if k in _ART_FIELDS})
+        known["settings"] = _settings_from(raw.get("settings"))
+        if known.get("category") not in CATEGORIES:
+            known["category"] = None
         return Game(**known)
     except TypeError:
         return None
@@ -95,7 +139,40 @@ class Library:
             self.meta, self._games = {}, {}
             return f"A biblioteca estava corrompida e foi recriada (cópia em {aside.name})."
 
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        lock = self.path.with_name(self.path.name + ".lock")
+        with open(lock, "a") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
+
     def save(self) -> None:
+        with self._locked():
+            self._write()
+
+    def update_game(self, game_id: str, fn: Callable[[Game], None]) -> Game | None:
+        """Reload from disk, apply `fn` to one game and save, all under the file lock."""
+        with self._locked():
+            self.load()
+            game = self._games.get(game_id)
+            if game is None:
+                return None
+            fn(game)
+            self._write()
+            return game
+
+    def add_playtime(self, game_id: str, seconds: int, ended: datetime) -> None:
+        def apply(g: Game) -> None:
+            g.playtime_s += seconds
+            g.last_played = ended.isoformat()
+
+        self.update_game(game_id, apply)
+
+    def _write(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "meta": self.meta,
