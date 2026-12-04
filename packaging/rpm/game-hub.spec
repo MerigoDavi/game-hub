@@ -1,5 +1,5 @@
 Name:           game-hub
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Instale e jogue jogos de Windows com poucos cliques
 License:        MIT
