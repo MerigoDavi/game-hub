@@ -1,0 +1,181 @@
+from __future__ import annotations
+
+import subprocess
+import threading
+from typing import Callable
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, GLib, Gtk
+
+from gamehub.core.bottles import Bottles
+from gamehub.core.components import COMMON_DEPS
+
+
+class BottleDialog(Adw.PreferencesDialog):
+    """Wine version and common dependencies of the bottle (shared by all games)."""
+
+    def __init__(self, bottles: Bottles, toast: Callable[[str], None]):
+        super().__init__(title="Preferências da garrafa", content_width=520, content_height=640)
+        self._bottles = bottles
+        self._toast = toast
+        self._runners: list[str] = []
+        self._current = ""
+        self._reverting = False
+        self._busy_dep: str | None = None
+        self._rows: dict[str, tuple[Adw.ActionRow, Gtk.Button, Gtk.Spinner]] = {}
+
+        page = Adw.PreferencesPage()
+        self.add(page)
+
+        wine = Adw.PreferencesGroup(title="Wine")
+        page.add(wine)
+        self._combo = Adw.ComboRow(title="Versão do Wine",
+                                   subtitle="Vale para todos os jogos da garrafa")
+        self._combo.set_model(Gtk.StringList.new([]))
+        self._combo.set_sensitive(False)
+        self._combo.connect("notify::selected", self._on_selected)
+        wine.add(self._combo)
+
+        deps = Adw.PreferencesGroup(
+            title="Dependências",
+            description="Componentes do Windows que alguns jogos precisam. Instalar não remove nada.")
+        page.add(deps)
+        installed = set(bottles.installed_dependencies())
+        for dep, label in COMMON_DEPS:
+            row = Adw.ActionRow(title=label)
+            spinner = Gtk.Spinner(valign=Gtk.Align.CENTER, visible=False)
+            btn = Gtk.Button(label="Instalar", valign=Gtk.Align.CENTER)
+            btn.connect("clicked", lambda _b, d=dep: self._install(d))
+            row.add_suffix(spinner)
+            row.add_suffix(btn)
+            deps.add(row)
+            self._rows[dep] = (row, btn, spinner)
+            self._show_state(dep, dep in installed)
+
+        more = Adw.PreferencesGroup()
+        page.add(more)
+        open_row = Adw.ActionRow(title="Abrir no Bottles", subtitle="Para mais opções da garrafa",
+                                 activatable=True)
+        open_row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+        open_row.connect("activated", lambda *_: self._open_bottles())
+        more.add(open_row)
+
+        threading.Thread(target=self._load_runners, daemon=True).start()
+
+    # ---- Wine version --------------------------------------------------
+    def _load_runners(self) -> None:
+        try:
+            runners = self._bottles.list_runners()
+        except Exception:
+            runners = []
+        GLib.idle_add(self._runners_loaded, runners, self._bottles.current_runner())
+
+    def _runners_loaded(self, runners: list[str], current: str) -> bool:
+        if not runners:
+            self._combo.set_subtitle("Não foi possível listar as versões")
+            return False
+        if current and current not in runners:
+            runners = [current, *runners]
+        self._runners, self._current = runners, current
+        self._reverting = True
+        self._combo.set_model(Gtk.StringList.new(runners))
+        if current in runners:
+            self._combo.set_selected(runners.index(current))
+        self._reverting = False
+        self._combo.set_sensitive(True)
+        return False
+
+    def _on_selected(self, *_):
+        if self._reverting or not self._runners:
+            return
+        name = self._runners[self._combo.get_selected()]
+        if name == self._current:
+            return
+        alert = Adw.AlertDialog(
+            heading="Trocar a versão do Wine?",
+            body=f"Todos os jogos da garrafa passam a usar {name}. "
+                 "Se algum não abrir, é só voltar para a versão anterior.")
+        alert.add_response("cancel", "Cancelar")
+        alert.add_response("switch", "Trocar")
+        alert.set_response_appearance("switch", Adw.ResponseAppearance.SUGGESTED)
+        alert.set_default_response("cancel")
+        alert.set_close_response("cancel")
+        alert.connect("response", lambda _a, r, n=name: self._switch(n) if r == "switch"
+                      else self._revert())
+        alert.present(self)
+
+    def _revert(self) -> None:
+        self._reverting = True
+        if self._current in self._runners:
+            self._combo.set_selected(self._runners.index(self._current))
+        self._reverting = False
+
+    def _switch(self, name: str) -> None:
+        self._combo.set_sensitive(False)
+
+        def work() -> None:
+            try:
+                self._bottles.set_runner(name)
+                err = None
+            except Exception as exc:
+                err = str(exc)
+            GLib.idle_add(self._switched, name, err)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _switched(self, name: str, err: str | None) -> bool:
+        self._combo.set_sensitive(True)
+        if err is None:
+            self._current = name
+            self._toast(f"Versão do Wine trocada para {name}")
+        else:
+            self._revert()
+            self._toast("Não consegui trocar a versão do Wine")
+        return False
+
+    # ---- dependencies --------------------------------------------------
+    def _show_state(self, dep: str, installed: bool, busy: bool = False) -> None:
+        row, btn, spinner = self._rows[dep]
+        spinner.set_visible(busy)
+        spinner.set_spinning(busy)
+        btn.set_visible(not busy and not installed)
+        row.set_subtitle("Instalando… pode levar alguns minutos" if busy
+                         else "Instalada" if installed else "")
+        btn.set_sensitive(self._busy_dep is None)
+
+    def _install(self, dep: str) -> None:
+        if self._busy_dep:
+            return
+        self._busy_dep = dep
+        for other in self._rows:
+            self._show_state(other, other in self._bottles.installed_dependencies(),
+                             busy=other == dep)
+
+        def work() -> None:
+            try:
+                self._bottles.install_dependency(dep)
+                err = None
+            except Exception as exc:
+                err = str(exc)
+            GLib.idle_add(self._installed, dep, err)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _installed(self, dep: str, err: str | None) -> bool:
+        self._busy_dep = None
+        done = set(self._bottles.installed_dependencies())
+        for other in self._rows:
+            self._show_state(other, other in done)
+        label = self._rows[dep][0].get_title()
+        self._toast(f"{label} instalado" if err is None else f"Não consegui instalar {label}")
+        return False
+
+    def _open_bottles(self) -> None:
+        try:
+            subprocess.Popen(["flatpak", "run", "com.usebottles.bottles"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            self._toast("Não consegui abrir o Bottles")

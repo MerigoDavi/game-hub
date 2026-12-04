@@ -25,6 +25,7 @@ from gamehub.core.safety import safe_rmtree
 from gamehub.core.uninstall import uninstall
 from gamehub.ui.add_dialog import AddDialog, ArtFetch
 from gamehub.ui.hero import Hero
+from gamehub.ui.bottle_dialog import BottleDialog
 from gamehub.ui.properties_dialog import PropertiesDialog
 from gamehub.core import monitor
 from gamehub.ui.runner import GameRunner
@@ -73,6 +74,7 @@ class MainWindow(Adw.ApplicationWindow):
             act.connect("activate", lambda *_a, f=fn: f())
             self.add_action(act)
         menu = Gio.Menu()
+        menu.append("Preferências da garrafa", "app.bottle-prefs")
         menu.append("Sobre", "app.about")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
         view.add_top_bar(header)
@@ -613,6 +615,12 @@ class MainWindow(Adw.ApplicationWindow):
         self._mutate(apply, refresh=False)
         label = dict(self.shelf.monitors).get(number, "monitor automático")
         self.toast(f"{game.name} vai abrir em: {label}")
+
+    def open_bottle_prefs(self) -> None:
+        if self._busy or self.runner.running:
+            self.toast("Feche os jogos e espere as tarefas terminarem para mexer na garrafa")
+            return
+        BottleDialog(self.bottles, self.toast).present(self)
 
     def open_properties(self, game_id: str) -> None:
         game = self.lib.get(game_id)

@@ -10,6 +10,7 @@ from typing import Callable
 import yaml
 
 from gamehub.config import Config
+from gamehub.core.components import parse_runner_list
 
 CLI = ["flatpak", "run", "--command=bottles-cli", "com.usebottles.bottles"]
 
@@ -20,6 +21,14 @@ class BottlesError(RuntimeError):
 
 def _default_run(argv: list[str]) -> subprocess.CompletedProcess:
     return subprocess.run(argv, capture_output=True, text=True, timeout=60)
+
+
+def _long_run(argv: list[str]) -> subprocess.CompletedProcess:
+    # dependency installs download and run Windows installers: can take a long while
+    return subprocess.run(argv, capture_output=True, text=True, timeout=3600)
+
+
+DEPS_SCRIPT = Path(__file__).resolve().parent.parent / "bottles_deps.py"
 
 
 def _log_name(name: str) -> str:
@@ -101,6 +110,35 @@ class Bottles:
 
     def add_env(self, key: str, value: str) -> None:
         self._edit("--env-var", f"{key}={value}")
+
+    def list_runners(self) -> list[str]:
+        res = self._run(CLI + ["list", "components", "-f", "category:runners"])
+        if res.returncode != 0:
+            raise BottlesError(
+                f"bottles-cli list failed ({res.returncode}): {(res.stderr or res.stdout or '').strip()}"
+            )
+        return parse_runner_list(res.stdout or "")
+
+    def current_runner(self) -> str:
+        value = self._load().get("Runner")
+        return value if isinstance(value, str) else ""
+
+    def set_runner(self, name: str) -> None:
+        self._edit("--runner", name)
+
+    def installed_dependencies(self) -> list[str]:
+        deps = self._load().get("Installed_Dependencies")
+        return [d for d in deps if isinstance(d, str)] if isinstance(deps, list) else []
+
+    def install_dependency(self, dep: str, runner: Callable[[list[str]], subprocess.CompletedProcess]
+                           | None = None) -> None:
+        """Runs gamehub/bottles_deps.py inside the Bottles Flatpak (headless install)."""
+        argv = ["flatpak", "run", f"--filesystem={DEPS_SCRIPT.parent}:ro", "--command=python3",
+                "com.usebottles.bottles", str(DEPS_SCRIPT), self.cfg.bottle, dep]
+        res = (runner or _long_run)(argv)
+        if res.returncode != 0:
+            lines = (res.stderr or res.stdout or "").strip().splitlines()
+            raise BottlesError(lines[-1].strip() if lines else f"falhou ({res.returncode})")
 
     def programs(self) -> dict[str, dict]:
         return dict(self._load().get("External_Programs") or {})

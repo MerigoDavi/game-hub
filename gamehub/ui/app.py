@@ -31,6 +31,9 @@ class GameHubApp(Adw.Application):
         about = Gio.SimpleAction.new("about", None)
         about.connect("activate", self._about)
         self.add_action(about)
+        prefs = Gio.SimpleAction.new("bottle-prefs", None)
+        prefs.connect("activate", lambda *_: self.window and self.window.open_bottle_prefs())
+        self.add_action(prefs)
 
     def do_activate(self):
         if self.window is None:
