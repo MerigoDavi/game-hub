@@ -17,6 +17,7 @@ from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.install import (InstallFailed, finish_install, plan_install, retry_plan,
                                   run_install)
+from gamehub.core.gamesettings import program_options
 from gamehub.core.library import Game, Library
 from gamehub.core.queue import InstallQueue
 from gamehub.core.running import windows_program_running
@@ -24,6 +25,7 @@ from gamehub.core.safety import safe_rmtree
 from gamehub.core.uninstall import uninstall
 from gamehub.ui.add_dialog import AddDialog, ArtFetch
 from gamehub.ui.hero import Hero
+from gamehub.ui.properties_dialog import PropertiesDialog
 from gamehub.core import monitor
 from gamehub.ui.runner import GameRunner
 from gamehub.ui.shelf import Shelf
@@ -86,6 +88,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("add-requested", lambda *_: self.add_button.popup())
         self.shelf.connect("set-monitor", lambda _w, gid, n: self.set_monitor(gid, n))
         self.shelf.connect("force-play", lambda _w, gid: self.force_play(gid))
+        self.shelf.connect("properties", lambda _w, gid: self.open_properties(gid))
         self.shelf.connect("cancel-queued", lambda _w, key: self.cancel_queued(key))
         self.hero.connect("force-requested", lambda _w, gid: self.force_play(gid))
         self.shelf.monitors = self._monitor_choices()
@@ -610,6 +613,30 @@ class MainWindow(Adw.ApplicationWindow):
         self._mutate(apply, refresh=False)
         label = dict(self.shelf.monitors).get(number, "monitor automático")
         self.toast(f"{game.name} vai abrir em: {label}")
+
+    def open_properties(self, game_id: str) -> None:
+        game = self.lib.get(game_id)
+        if game is None:
+            return
+        if self.runner.is_running(game_id):
+            self.toast("Feche o jogo para mudar as propriedades")
+            return
+        PropertiesDialog(game, lambda s: self._save_properties(game_id, s)).present(self)
+
+    def _save_properties(self, game_id: str, settings) -> None:
+        game = self.lib.update_game(game_id, lambda g: setattr(g, "settings", settings))
+        if game is None:
+            return
+        name, opts = game.program_name, program_options(settings)
+
+        def work() -> None:
+            try:
+                ok = self.bottles.set_program_options(name, opts)
+            except Exception:
+                ok = False
+            if not ok:
+                GLib.idle_add(self.toast, "Não deu para aplicar as propriedades no Bottles")
+        threading.Thread(target=work, daemon=True).start()
 
     # ---- first run: prepare Bottles and the games bottle ----------------
     def offer_setup(self) -> None:
