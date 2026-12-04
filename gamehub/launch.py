@@ -64,8 +64,12 @@ def main(argv: list[str], *, cfg: Config | None = None,
         if not force(Bottles(cfg)):
             notify("Não foi possível fechar os jogos abertos.")
             return 1
-    result = play(game, cfg=cfg, bottles=Bottles(cfg))
-    if getattr(result, "quick_exit", False):
+    try:
+        result = play(game, cfg=cfg, bottles=Bottles(cfg))
+    except Exception:
+        notify(f"Não foi possível abrir {game.name}.")
+        return 1
+    if result.quick_exit:
         notify(f"{game.name} fechou logo depois de abrir. "
                "Abra o Game Hub para ver o diagnóstico.")
     return 0

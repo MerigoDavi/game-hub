@@ -10,6 +10,13 @@ def _R(seconds=60):
     return session.SessionResult(seconds=seconds, returncode=0, quick_exit=seconds < 15)
 
 
+def _fake_play(calls):
+    def play(game, **kw):
+        calls.setdefault("argv", session.launch_argv(game, kw["bottles"]))
+        return _R()
+    return play
+
+
 def _setup(cfg):
     lib = Library(cfg.library_file)
     lib.add(Game(id="am-i-nima", name="Am I Nima", bottle="Jogos", program_name="Am I Nima",
@@ -22,7 +29,7 @@ def test_launch_execs_bottles_when_not_running(cfg):
     _setup(cfg)
     calls = {}
     rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: False,
-                     play=lambda g, **kw: calls.setdefault("argv", session.launch_argv(g, kw["bottles"])) and _R(),
+                     play=_fake_play(calls),
                      notify=lambda msg: calls.setdefault("notify", msg))
     assert rc == 0
     assert calls["argv"][-4:] == ["-b", "Jogos", "-p", "Am I Nima"]
@@ -33,7 +40,7 @@ def test_launch_refuses_second_copy(cfg):
     _setup(cfg)
     calls = {}
     rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: True,
-                     play=lambda g, **kw: calls.setdefault("argv", session.launch_argv(g, kw["bottles"])) and _R(),
+                     play=_fake_play(calls),
                      notify=lambda msg: None,
                      ask_force=lambda msg: (calls.setdefault("asked", msg), False)[1])
     assert rc == 0
@@ -66,7 +73,7 @@ def test_launch_passes_monitor_args(cfg):
     lib.save()
     calls = {}
     launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: False,
-                play=lambda g, **kw: calls.setdefault("argv", session.launch_argv(g, kw["bottles"])) and _R(), notify=lambda m: None)
+                play=_fake_play(calls), notify=lambda m: None)
     assert calls["argv"][-7:] == ["--", "-monitor", "1", "-screen-fullscreen", "1",
                                   "-window-mode", "borderless"]
 
@@ -75,7 +82,7 @@ def test_launch_force_when_user_asks(cfg):
     _setup(cfg)
     calls = {}
     rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: True,
-                     play=lambda g, **kw: calls.setdefault("argv", session.launch_argv(g, kw["bottles"])) and _R(),
+                     play=_fake_play(calls),
                      notify=lambda msg: None, ask_force=lambda msg: True,
                      force=lambda b: calls.setdefault("forced", True) or True)
     assert rc == 0 and calls["forced"] and calls["argv"][-1] == "Am I Nima"
@@ -85,7 +92,7 @@ def test_launch_force_fails(cfg):
     _setup(cfg)
     msgs, calls = [], {}
     rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: True,
-                     play=lambda g, **kw: calls.setdefault("argv", session.launch_argv(g, kw["bottles"])) and _R(),
+                     play=_fake_play(calls),
                      notify=msgs.append, ask_force=lambda msg: True, force=lambda b: False)
     assert rc == 1 and "argv" not in calls and msgs
 
@@ -98,3 +105,15 @@ def test_launch_notifies_quick_exit(cfg):
     assert rc == 0
     assert msgs == ["Am I Nima fechou logo depois de abrir. "
                     "Abra o Game Hub para ver o diagnóstico."]
+
+
+def test_launch_play_failure_notifies(cfg):
+    _setup(cfg)
+    msgs = []
+
+    def boom(g, **kw):
+        raise OSError("no flatpak")
+
+    rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: False,
+                     play=boom, notify=msgs.append)
+    assert rc == 1 and msgs == ["Não foi possível abrir Am I Nima."]

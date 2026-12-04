@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import threading
-from datetime import datetime
 from typing import Callable
 
 from gi.repository import GLib
@@ -91,11 +90,11 @@ class GameRunner:
         if gen != self._gen.get(game_id, 0):
             return False  # a run that "Forçar abrir" already killed
         self.running.discard(game_id)
-        game = self.lib.get(game_id)
-        if result is not None and game is not None:
-            # session.play already saved this to disk; mirror it in memory (save() max-merges)
-            game.playtime_s += result.seconds
-            game.last_played = datetime.now().isoformat()
+        if result is not None:
+            try:  # session.play already saved it: re-read that game from disk, never add
+                self.lib.update_game(game_id, lambda g: None)
+            except (ValueError, OSError):
+                pass
         self.on_finished(game_id, result, error)
         self.on_change()
         return False
