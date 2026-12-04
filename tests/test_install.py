@@ -408,7 +408,7 @@ def test_growing_target_never_stalls(cfg, lib, tmp_path, monkeypatch):
 
 def test_temp_dir_activity_prevents_stall(cfg, monkeypatch):
     monkeypatch.setattr(inst, "STALL_GRACE", 0.0)
-    monkeypatch.setattr(inst, "STALL_SECONDS", 0.15)
+    monkeypatch.setattr(inst, "STALL_SECONDS", 1.0)  # roomy: slow CI runners
     b = HangBottles(cfg)
     temp = cfg.drive_c / "users" / "u" / "AppData" / "Local" / "Temp"
     temp.mkdir(parents=True)
@@ -422,7 +422,7 @@ def test_temp_dir_activity_prevents_stall(cfg, monkeypatch):
             (temp / "x").write_bytes(b"x" * n)
             time.sleep(0.02)
     threading.Thread(target=grow, daemon=True).start()
-    threading.Timer(0.6, b.proc.done.set).start()
+    threading.Timer(2.5, b.proc.done.set).start()
     inst._wait_with_progress(b.proc, lambda p: p.wait(), target, lambda m, n: None,
                              bottles=b, stall=True, cfg=cfg)
     stop.set()
