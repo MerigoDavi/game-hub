@@ -107,3 +107,31 @@ def test_stop_argv(cfg):
     b, calls, _ = make(cfg)
     b.stop()
     assert calls == [CLI + ["stop", "-b", "Jogos"]]
+
+
+def test_set_program_options_keeps_unknown_keys(cfg):
+    b, _, _ = make(cfg)
+    uid = "5a6c2486-c701-455d-92c3-77395f009c2f"
+    data = yaml.safe_load(cfg.bottle_yml.read_text())
+    data["External_Programs"][uid]["pre_script"] = "/x.sh"
+    cfg.bottle_yml.write_text(yaml.safe_dump(data))
+    assert b.set_program_options("Am I Nima", {"fsr": True, "environment": {"A": "1"}})
+    entry = yaml.safe_load(cfg.bottle_yml.read_text())["External_Programs"][uid]
+    assert entry["pre_script"] == "/x.sh" and entry["id"] == uid
+    assert entry["fsr"] is True and entry["environment"] == {"A": "1"}
+    assert entry["name"] == "Am I Nima"
+
+
+def test_set_program_options_missing_program_false(cfg):
+    b, _, _ = make(cfg)
+    before = cfg.bottle_yml.read_text()
+    assert b.set_program_options("Nope", {"fsr": True}) is False
+    assert cfg.bottle_yml.read_text() == before
+
+
+def test_set_program_options_backup_written(cfg):
+    b, _, _ = make(cfg)
+    before = cfg.bottle_yml.read_text()
+    b.set_program_options("Am I Nima", {"fsr": True})
+    bak = cfg.bottle_yml.with_name(cfg.bottle_yml.name + ".gamehub.bak")
+    assert bak.read_text() == before

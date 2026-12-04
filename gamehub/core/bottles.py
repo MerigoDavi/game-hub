@@ -111,15 +111,27 @@ class Bottles:
         keep = {k: v for k, v in progs.items() if v.get("name") != name}
         if len(keep) == len(progs):
             return False
-        yml = self.cfg.bottle_yml
-        shutil.copy2(yml, yml.with_name(yml.name + ".gamehub.bak"))
         data["External_Programs"] = keep
+        self._write(data)
+        return True
+
+    def _write(self, data: dict) -> None:
+        yml = self.cfg.bottle_yml
+        self.backup_yml()
         tmp = yml.with_name(yml.name + ".gamehub.tmp")
         tmp.write_text(
             yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8"
         )
         os.replace(tmp, yml)  # atomic: a crash never leaves a half-written bottle.yml
-        return True
+
+    def set_program_options(self, name: str, opts: dict) -> bool:
+        data = self._load()
+        for entry in (data.get("External_Programs") or {}).values():
+            if entry.get("name") == name:
+                entry.update(opts)
+                self._write(data)
+                return True
+        return False
 
     def host_to_win(self, p: Path) -> str:
         try:

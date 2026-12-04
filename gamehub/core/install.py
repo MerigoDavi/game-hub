@@ -1,6 +1,7 @@
 """Install pipeline (installer or portable) and first-run import."""
 from __future__ import annotations
 
+import logging
 import os
 import subprocess
 import threading
@@ -20,9 +21,12 @@ from gamehub.core.detect import (
     safe_folder_name,
 )
 from gamehub.core.exefinder import pick_exe
+from gamehub.core.gamesettings import program_options
 from gamehub.core.library import Game, Library
 from gamehub.core.safety import safe_rmtree
 from gamehub.core.uninstall import unity_save_dir
+
+log = logging.getLogger(__name__)
 
 INNO_ARGS = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-"]
 POLL_INTERVAL = 2.0
@@ -344,6 +348,13 @@ def _finish_install(
     if other is not None:
         raise InstallFailed(f"Esse executável fica na pasta de outro jogo ({other.name})")
     bottles.add_program(game.program_name, exe)
+    try:
+        if not bottles.set_program_options(
+            game.program_name, program_options(game.settings)
+        ):
+            log.warning("Programa %s não achado no bottle.yml", game.program_name)
+    except Exception as e:  # options are best-effort; the install itself succeeded
+        log.warning("Não deu para aplicar as opções de %s: %s", game.program_name, e)
     game.exe_path = str(exe)
     game.install_dir = str(install_dir)
     unins = _find_uninstaller(install_dir) if game.kind == "installer" else None
