@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from difflib import SequenceMatcher
+import tempfile
 from pathlib import Path
 
 from gamehub.core.library import Art
@@ -16,12 +18,109 @@ CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/{file}"
 _SKIP = ("soundtrack", "dlc", "ost", "demo")
 _USER_AGENT = "game-hub/0.1"
 _TIMEOUT = 10
+SGDB_API = "https://www.steamgriddb.com/api/v2"
+IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+MAX_COVER_BYTES = 20 * 1024 * 1024
+CUSTOM_PREFIX = "cover-custom"
 
 
 def _urlopen_get(url: str) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
     with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
         return resp.read()
+
+
+def _sgdb_urlopen(url: str, headers: dict) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "game-hub", **headers})
+    with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
+        return resp.read()
+
+
+def _image_ext(data: bytes) -> str | None:
+    """Extension implied by the magic bytes, or None when it is not a supported image."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return ".png"
+    if data[:3] == b"\xff\xd8\xff":
+        return ".jpg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+def is_custom_cover(path: str | None) -> bool:
+    return bool(path) and Path(path).name.startswith(CUSTOM_PREFIX + ".")
+
+
+def _write_atomic(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def remove_custom_cover(game_id: str, art_dir: Path) -> None:
+    folder = Path(art_dir) / game_id
+    if folder.is_dir():
+        for old in folder.glob(CUSTOM_PREFIX + ".*"):
+            try:
+                old.unlink()
+            except OSError:
+                pass
+
+
+def set_custom_cover(game_id: str, image: Path, art_dir: Path) -> Path:
+    """Copy a user-chosen image to art_dir/<id>/cover-custom.<ext>. ValueError when unusable."""
+    image = Path(image)
+    if image.suffix.lower() not in IMAGE_EXTS:
+        raise ValueError("Formato de imagem não suportado")
+    try:
+        if image.stat().st_size > MAX_COVER_BYTES:
+            raise ValueError("Imagem grande demais (máximo 20 MB)")
+        with open(image, "rb") as f:
+            data = f.read(MAX_COVER_BYTES + 1)
+    except OSError as exc:
+        raise ValueError(f"Não consegui ler a imagem: {exc}") from exc
+    if len(data) > MAX_COVER_BYTES:
+        raise ValueError("Imagem grande demais (máximo 20 MB)")
+    ext = _image_ext(data)
+    if ext is None:
+        raise ValueError("O arquivo não é uma imagem válida")
+    dest = Path(art_dir) / game_id / f"{CUSTOM_PREFIX}{ext}"
+    _write_atomic(dest, data)
+    for other in dest.parent.glob(CUSTOM_PREFIX + ".*"):
+        if other != dest:
+            try:
+                other.unlink()
+            except OSError:
+                pass
+    return dest
+
+
+def sgdb_cover(name: str, key: str,
+               fetch: Callable[[str, dict], bytes] = _sgdb_urlopen) -> bytes | None:
+    """Portrait cover from SteamGridDB, or None. Never raises."""
+    if not key or not name:
+        return None
+    auth = {"Authorization": f"Bearer {key}"}
+    try:
+        found = json.loads(fetch(f"{SGDB_API}/search/autocomplete/{urllib.parse.quote(name, safe='')}", auth))
+        item = pick_result(found.get("data") or [], name)
+        if not item:
+            return None
+        grids = json.loads(fetch(f"{SGDB_API}/grids/game/{int(item['id'])}?dimensions=600x900", auth))
+        url = next((g["url"] for g in grids.get("data") or []
+                    if isinstance(g, dict) and isinstance(g.get("url"), str)), None)
+        if not url:
+            return None
+        data = fetch(url, {})  # image CDN: no key sent
+    except Exception:
+        return None
+    return data if isinstance(data, bytes) and _image_ext(data) else None
 
 
 def _norm(text: str) -> str:
@@ -56,6 +155,29 @@ def fetch_art(
     name: str,
     dest: Path,
     http_get: Callable[[str], bytes] = _urlopen_get,
+    sgdb_key: str | None = None,
+    sgdb_fetch: Callable[[str, dict], bytes] = _sgdb_urlopen,
+) -> tuple[int | None, str | None, Art]:
+    """Steam art first; SteamGridDB cover as fallback when a key is given.
+
+    Never touches cover-custom.*."""
+    appid, sname, art = _fetch_steam(name, dest, http_get)
+    if art.cover is None and sgdb_key:
+        data = sgdb_cover(name, sgdb_key, sgdb_fetch)
+        if data:
+            path = Path(dest) / f"cover{_image_ext(data)}"
+            try:
+                _write_atomic(path, data)
+                art.cover = str(path.resolve())
+            except OSError:
+                pass
+    return appid, sname, art
+
+
+def _fetch_steam(
+    name: str,
+    dest: Path,
+    http_get: Callable[[str], bytes],
 ) -> tuple[int | None, str | None, Art]:
     query = urllib.parse.urlencode({"term": name, "l": "english", "cc": "US"})
     try:

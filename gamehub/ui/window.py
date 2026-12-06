@@ -17,7 +17,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 from gamehub.core.saves import SaveImportError
 from gamehub.core import desktop, diagnose, filtering, fmt, perf, saves
-from gamehub.core.art import fetch_art
+from gamehub.core.art import fetch_art, is_custom_cover, remove_custom_cover, set_custom_cover
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.gamesettings import program_options
 from gamehub.core.install import (InstallCancelled, InstallFailed, finish_install,
@@ -148,6 +148,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf = Shelf()
         self.shelf.connect("select", lambda _w, gid: self.select(gid))
         self.shelf.connect("play-requested", lambda _w, gid: self.play(gid))
+        self.shelf.connect("refetch-cover", lambda _w, gid: self.refetch_cover(gid))
         self.shelf.connect("change-cover", lambda _w, gid: self.change_cover(gid))
         self.shelf.connect("uninstall", lambda _w, gid: self.ask_uninstall(gid))
         self.shelf.connect("remove", lambda _w, gid: self.remove_failed(gid))
@@ -311,7 +312,8 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast(str(exc))
             return self._next_pending()
         # unique scratch folder: several queued games may share a name
-        fetch = ArtFetch(src.suggested_name, self.cfg.art_dir / f".fila-{uuid.uuid4().hex}")
+        fetch = ArtFetch(src.suggested_name, self.cfg.art_dir / f".fila-{uuid.uuid4().hex}",
+                         self.cfg.steamgriddb_key)
         self._add_open = True
 
         def confirm(name, f):
@@ -405,7 +407,8 @@ class MainWindow(Adw.ApplicationWindow):
             from gamehub.core.library import Art
             return _DoneFetch(Path(item.cover).parent, (None, None, Art(cover=item.cover)))
         return ArtFetch(item.source.suggested_name,
-                        self.cfg.art_dir / f".fila-{uuid.uuid4().hex}")
+                        self.cfg.art_dir / f".fila-{uuid.uuid4().hex}",
+                        self.cfg.steamgriddb_key)
 
     def _kick_queue_quiet(self) -> None:
         """Retry after waiting for a game to close, without repeating the toast."""
@@ -621,17 +624,44 @@ class MainWindow(Adw.ApplicationWindow):
         fetch.on_done(apply)
 
     # ---- art ------------------------------------------------------------
-    def _apply_art(self, gid, appid, art) -> bool:
+    def _apply_art(self, gid, appid, art, force: bool = False) -> bool:
+        """Store fetched art. A custom cover survives unless force (explicit refetch)."""
         def apply() -> None:
             game = self.lib.get(gid)
             if game and (art.cover or art.hero or art.logo):
-                game.art = art
+                new = dataclasses.replace(art)
+                if force:
+                    if new.cover and is_custom_cover(game.art.cover):
+                        remove_custom_cover(gid, self.cfg.art_dir)
+                    new.hero = new.hero or game.art.hero
+                    new.logo = new.logo or game.art.logo
+                elif is_custom_cover(game.art.cover):
+                    new.cover = game.art.cover
+                game.art = new
                 if game.steam_appid is None:
                     game.steam_appid = appid
                 self.lib.update(game)
                 self._write_desktop(game)
         self._mutate(apply)
         return False
+
+    def refetch_cover(self, gid: str) -> None:
+        game = self.lib.get(gid)
+        if game is None or self._refuse_if_busy():
+            return
+        name, key = game.name, self.cfg.steamgriddb_key
+        self.toast("Buscando capa…")
+
+        def work() -> None:
+            try:
+                appid, _n, art = fetch_art(name, self.cfg.art_dir / gid, sgdb_key=key)
+            except Exception:
+                art = None
+            if art is None or not art.cover:
+                GLib.idle_add(self.toast, "Não achei capa")
+            else:
+                GLib.idle_add(self._apply_art, gid, appid, art, True)
+        threading.Thread(target=work, daemon=True).start()
 
     def change_cover(self, gid: str) -> None:
         if self._refuse_if_busy():
@@ -656,21 +686,11 @@ class MainWindow(Adw.ApplicationWindow):
         game = self.lib.get(gid)
         if game is None or self._refuse_if_busy():
             return
-        ext = src.suffix.lower().lstrip(".")
-        if ext not in IMAGE_EXTS:
-            self.toast("Formato de imagem não suportado")
-            return
-        dest = self.cfg.art_dir / gid / f"cover.{ext}"
         try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            old = game.art.cover
-            if src.resolve() != dest.resolve():
-                shutil.copyfile(src, dest)
-            if old and Path(old).resolve() != dest.resolve():
-                try:
-                    safe_rmtree(Path(old), self.cfg)  # only ever inside the hub's data dir
-                except Exception:
-                    pass
+            dest = set_custom_cover(gid, src, self.cfg.art_dir)
+        except ValueError as exc:
+            self.toast(str(exc))
+            return
         except OSError as exc:
             self.toast(f"Não foi possível trocar a capa: {exc}")
             return
@@ -782,7 +802,18 @@ class MainWindow(Adw.ApplicationWindow):
             return
         BottleDialog(self.bottles, self.toast, self._bottle_task,
                      sync_dir=self.cfg.saves_sync_dir,
-                     on_sync_dir=self._set_sync_dir).present(self)
+                     on_sync_dir=self._set_sync_dir,
+                     sgdb_key=self.cfg.steamgriddb_key,
+                     on_sgdb_key=self._set_sgdb_key).present(self)
+
+    def _set_sgdb_key(self, key: str | None) -> None:
+        try:
+            save_overrides(self.cfg.config_file, steamgriddb_key=key)
+        except (OSError, ValueError):
+            self.toast("Não deu para guardar a chave do SteamGridDB")
+            return
+        self.cfg = dataclasses.replace(self.cfg, steamgriddb_key=key)
+        self.bottles.cfg = self.cfg
 
     def _set_sync_dir(self, path: Path | None) -> None:
         try:
@@ -1178,7 +1209,8 @@ class MainWindow(Adw.ApplicationWindow):
     def _art_worker(self, todo) -> None:
         for gid, name in todo:
             try:
-                appid, _steam_name, art = fetch_art(name, self.cfg.art_dir / gid)
+                appid, _steam_name, art = fetch_art(name, self.cfg.art_dir / gid,
+                                                    sgdb_key=self.cfg.steamgriddb_key)
             except Exception:
                 continue
             GLib.idle_add(self._apply_art, gid, appid, art)

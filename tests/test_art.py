@@ -82,3 +82,80 @@ def test_extract_icon(tmp_path):
 
 def test_extract_icon_none(tmp_path):
     assert extract_icon(tmp_path, tmp_path / "out") is None
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+
+
+def test_custom_cover_copied(tmp_path):
+    from gamehub.core.art import set_custom_cover
+    src = tmp_path / "x.PNG"
+    src.write_bytes(PNG)
+    out = set_custom_cover("g1", src, tmp_path / "art")
+    assert out == tmp_path / "art/g1/cover-custom.png" and out.read_bytes() == PNG
+
+
+def test_custom_cover_rejects_non_image(tmp_path):
+    import pytest
+    from gamehub.core.art import set_custom_cover
+    txt = tmp_path / "a.txt"
+    txt.write_bytes(PNG)
+    fake = tmp_path / "b.png"
+    fake.write_bytes(b"not an image")
+    for bad in (txt, fake):
+        with pytest.raises(ValueError):
+            set_custom_cover("g1", bad, tmp_path / "art")
+    assert not (tmp_path / "art").exists()
+
+
+def test_sgdb_flow_with_fake_fetch(tmp_path):
+    from gamehub.core.art import sgdb_cover
+    calls = []
+
+    def fake(url, headers):
+        calls.append((url, headers))
+        if "autocomplete" in url:
+            return b'{"data":[{"id":42,"name":"Am I Nima"}]}'
+        if "/grids/" in url:
+            return b'{"data":[{"url":"https://cdn2.steamgriddb.com/grid/a.png"}]}'
+        return PNG
+
+    assert sgdb_cover("Am I Nima", "KEY", fake) == PNG
+    assert calls[0][0] == "https://www.steamgriddb.com/api/v2/search/autocomplete/Am%20I%20Nima"
+    assert calls[1][0] == "https://www.steamgriddb.com/api/v2/grids/game/42?dimensions=600x900"
+    assert calls[0][1]["Authorization"] == "Bearer KEY" == calls[1][1]["Authorization"]
+    assert "Authorization" not in calls[2][1]
+
+
+def test_sgdb_errors_give_none():
+    from gamehub.core.art import sgdb_cover
+
+    def boom(url, headers):
+        raise URLError("x")
+    assert sgdb_cover("X", "K", boom) is None
+    assert sgdb_cover("X", "K", lambda u, h: b"nope") is None
+    assert sgdb_cover("X", "K", lambda u, h: b'{"data":[]}') is None
+
+
+def test_sgdb_skipped_without_key(tmp_path):
+    from gamehub.core.art import sgdb_cover
+    called = []
+    assert sgdb_cover("X", "", lambda u, h: called.append(u)) is None
+    fetch_art("X", tmp_path, lambda url: (_ for _ in ()).throw(URLError("off")),
+              sgdb_key=None, sgdb_fetch=lambda u, h: called.append(u))
+    assert called == []
+
+
+def test_fetch_art_falls_back_to_sgdb(tmp_path):
+    def off(url):
+        raise URLError("steam down")
+
+    def sg(url, headers):
+        if "autocomplete" in url:
+            return b'{"data":[{"id":1,"name":"Am I Nima"}]}'
+        if "/grids/" in url:
+            return b'{"data":[{"url":"https://cdn/x.png"}]}'
+        return PNG
+
+    _, _, art = fetch_art("Am I Nima", tmp_path, off, sgdb_key="K", sgdb_fetch=sg)
+    assert art.cover.endswith("cover.png") and Path(art.cover).read_bytes() == PNG

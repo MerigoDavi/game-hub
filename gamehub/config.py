@@ -16,6 +16,7 @@ class Config:
     apps_dir: Path
     config_file: Path
     saves_sync_dir: Path | None = None
+    steamgriddb_key: str | None = None
 
     @property
     def bottle_dir(self) -> Path:
@@ -108,4 +109,6 @@ def load_config(home: Path | None = None, errors: list[str] | None = None) -> Co
         apps_dir=pick("apps_dir", home / ".local/share/applications"),
         config_file=config_file,
         saves_sync_dir=_opt_path(overrides.get("saves_sync_dir")),
+        steamgriddb_key=(overrides.get("steamgriddb_key").strip() or None)
+        if isinstance(overrides.get("steamgriddb_key"), str) else None,
     )

@@ -19,7 +19,8 @@ CARD_W, CARD_H = 150, 225
 class ArtFetch:
     """Fetches Steam art on a daemon thread; callbacks run on the main loop."""
 
-    def __init__(self, name: str, dest: Path):
+    def __init__(self, name: str, dest: Path, sgdb_key: str | None = None):
+        self._key = sgdb_key
         self.dest = Path(dest)
         self.result = None  # (appid, steam_name, Art) once done
         self._callbacks: list[Callable] = []
@@ -27,7 +28,7 @@ class ArtFetch:
 
     def _work(self, name: str) -> None:
         try:
-            res = fetch_art(name, self.dest)
+            res = fetch_art(name, self.dest, sgdb_key=self._key)
         except Exception:
             from gamehub.core.library import Art
             res = (None, None, Art())

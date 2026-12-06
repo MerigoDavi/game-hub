@@ -21,7 +21,9 @@ class BottleDialog(Adw.PreferencesDialog):
     def __init__(self, bottles: Bottles, toast: Callable[[str], None],
                  on_busy: Callable[[str | None], bool] = lambda _l: True,
                  sync_dir: Path | None = None,
-                 on_sync_dir: Callable[[Path | None], None] | None = None):
+                 on_sync_dir: Callable[[Path | None], None] | None = None,
+                 sgdb_key: str | None = None,
+                 on_sgdb_key: Callable[[str | None], None] | None = None):
         super().__init__(title="Preferências da garrafa", content_width=520, content_height=640)
         self._bottles = bottles
         self._toast = toast
@@ -74,6 +76,17 @@ class BottleDialog(Adw.PreferencesDialog):
             self._sync_row.add_suffix(self._clear_btn)
             sg.add(self._sync_row)
             self._show_sync()
+
+        if on_sgdb_key is not None:
+            cg = Adw.PreferencesGroup(
+                title="Capas",
+                description="Com uma chave, o Game Hub busca capas no SteamGridDB quando a Steam não tem.")
+            page.add(cg)
+            self._key_row = Adw.PasswordEntryRow(title="Chave do SteamGridDB (opcional)")
+            self._key_row.set_text(sgdb_key or "")
+            self._key_row.set_show_apply_button(True)
+            self._key_row.connect("apply", lambda row: on_sgdb_key(row.get_text().strip() or None))
+            cg.add(self._key_row)
 
         more = Adw.PreferencesGroup()
         page.add(more)

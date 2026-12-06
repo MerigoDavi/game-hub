@@ -20,6 +20,7 @@ class Shelf(Gtk.ScrolledWindow):
         "select": SIG,
         "play-requested": SIG,
         "change-cover": SIG,
+        "refetch-cover": SIG,
         "uninstall": SIG,
         "remove": SIG,
         "add-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
@@ -163,7 +164,7 @@ class Shelf(Gtk.ScrolledWindow):
 
     def _make_menu(self, game) -> Gtk.Widget:
         group = Gio.SimpleActionGroup()
-        for action, signal in (("cover", "change-cover"), ("uninstall", "uninstall"),
+        for action, signal in (("cover", "change-cover"), ("recover", "refetch-cover"), ("uninstall", "uninstall"),
                                ("force", "force-play"),
                                ("properties", "properties"),
                                ("diagnose", "diagnose"),
@@ -212,7 +213,8 @@ class Shelf(Gtk.ScrolledWindow):
         menu.append_submenu("Saves", saves)
         menu.append("Propriedades", "card.properties")
         menu.append("Diagnóstico", "card.diagnose")
-        menu.append("Trocar capa", "card.cover")
+        menu.append("Trocar capa…", "card.cover")
+        menu.append("Buscar capa de novo", "card.recover")
         menu.append("Desinstalar", "card.uninstall")
         btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu,
                              halign=Gtk.Align.END, valign=Gtk.Align.START,
