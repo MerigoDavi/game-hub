@@ -63,6 +63,10 @@ class MainWindow(Adw.ApplicationWindow):
         self._add_open = False
         self._pending_paths: list[Path] = []  # picked/dropped, waiting for their add dialog
         self.queue = InstallQueue()
+        # load before anything can save, so an early add never overwrites the old queue
+        self._restore_msgs = self.queue.load(self.cfg.data_dir / "queue.json", self.cfg.art_dir)
+        for item in self.queue:
+            item.payload = self._rebuild_fetch(item)
         self._queue_wait = False  # queue paused until a running game closes
         self._busy_label = ""
         self._bottle_busy = False  # the bottle dialog owns _busy right now
@@ -323,16 +327,15 @@ class MainWindow(Adw.ApplicationWindow):
             pass
 
     def _restore_queue(self) -> None:
-        """Bring back the games that were waiting when the hub was closed."""
-        if len(self.queue):
-            return
-        for msg in self.queue.load(self.cfg.data_dir / "queue.json"):
+        """Announce (and start) the games that were waiting when the hub was closed."""
+        msgs, self._restore_msgs = self._restore_msgs, []
+        n = len(self.queue)
+        if n:
+            self.toast("Continuando a fila: 1 jogo" if n == 1 else f"Continuando a fila: {n} jogos")
+        for msg in msgs:
             self.toast(msg)
-        for item in self.queue:
-            item.payload = self._rebuild_fetch(item)
         self._save_queue()
-        if len(self.queue):
-            self.toast(f"Continuando a fila: {len(self.queue)} jogos")
+        if n:
             self.refresh()
             self._kick_queue()
 

@@ -101,3 +101,34 @@ def test_queue_keys_continue_after_load(tmp_path):
     new = q2.add(_real_src(tmp_path, "C"), "C")
     keys = [i.key for i in q2]
     assert len(set(keys)) == 3 and keys[-1] == new.key
+
+
+def test_queue_load_then_add_then_save_keeps_both(tmp_path):
+    f = tmp_path / "queue.json"
+    q = InstallQueue()
+    q.add(_real_src(tmp_path, "A"), "A")
+    q.save(f)
+    q2 = InstallQueue()
+    q2.load(f)
+    q2.add(_real_src(tmp_path, "B"), "B")
+    q2.save(f)
+    q3 = InstallQueue()
+    q3.load(f)
+    assert [i.name for i in q3] == ["A", "B"]
+
+
+def test_queue_load_drops_cover_outside_art_dir(tmp_path):
+    art = tmp_path / "art"
+    (art / ".fila-1").mkdir(parents=True)
+    inside = art / ".fila-1" / "c.jpg"
+    inside.write_bytes(b"x")
+    outside = tmp_path / "precious.jpg"
+    outside.write_bytes(b"x")
+    f = tmp_path / "queue.json"
+    src = _real_src(tmp_path, "A").to_dict()
+    f.write_text(json.dumps({"items": [
+        {"name": "in", "source": src, "cover": str(inside)},
+        {"name": "out", "source": src, "cover": str(outside)}]}))
+    q = InstallQueue()
+    q.load(f, art)
+    assert [i.cover for i in q] == [str(inside), None]

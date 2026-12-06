@@ -19,6 +19,16 @@ class QueuedItem:
     cover: str | None = None  # finished cover restored from disk (set by load)
 
 
+def _inside(path: Path, base: Path | None) -> bool:
+    if base is None:
+        return True
+    try:
+        path.resolve().relative_to(Path(base).resolve())
+        return True
+    except ValueError:
+        return False
+
+
 class InstallQueue:
     def __init__(self) -> None:
         self._items: list[QueuedItem] = []
@@ -73,8 +83,10 @@ class InstallQueue:
         tmp.write_text(json.dumps({"items": items}, ensure_ascii=False, indent=2))
         os.replace(tmp, path)
 
-    def load(self, path: Path) -> list[str]:
-        """Append saved items; return a message for each one skipped."""
+    def load(self, path: Path, art_dir: Path | None = None) -> list[str]:
+        """Append saved items; return a message for each one skipped.
+
+        A cover outside art_dir (when given) is dropped, never trusted."""
         path = Path(path)
         if not path.exists():
             return []
@@ -101,5 +113,7 @@ class InstallQueue:
             if not Path(src.root).exists():
                 msgs.append(f"{name} saiu da fila: a pasta não existe mais.")
                 continue
-            self.add(src, name).cover = cover if cover and Path(cover).exists() else None
+            if cover and not (Path(cover).exists() and _inside(Path(cover), art_dir)):
+                cover = None
+            self.add(src, name).cover = cover
         return msgs
