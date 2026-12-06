@@ -11,9 +11,9 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
-from gamehub.core import desktop, diagnose, fmt, perf
+from gamehub.core import desktop, diagnose, filtering, fmt, perf
 from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.gamesettings import program_options
@@ -99,6 +99,39 @@ class MainWindow(Adw.ApplicationWindow):
         menu.append("Sobre", "app.about")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
         view.add_top_bar(header)
+        self.view = "todos"
+        self.search_entry = Gtk.SearchEntry(placeholder_text="Buscar jogos", hexpand=True)
+        self.search_entry.connect("search-changed", lambda *_: self.refresh())
+        self.search_bar = Gtk.SearchBar(child=self.search_entry, show_close_button=False)
+        self.search_bar.connect_entry(self.search_entry)
+        self.search_bar.set_key_capture_widget(self)
+        search_btn = Gtk.ToggleButton(icon_name="system-search-symbolic",
+                                      tooltip_text="Buscar (Ctrl+F)")
+        search_btn.bind_property("active", self.search_bar, "search-mode-enabled",
+                                 GObject.BindingFlags.BIDIRECTIONAL)
+        header.pack_end(search_btn)
+        view.add_top_bar(self.search_bar)
+        shortcuts = Gtk.ShortcutController()
+        shortcuts.set_scope(Gtk.ShortcutScope.GLOBAL)
+        shortcuts.add_shortcut(Gtk.Shortcut.new(
+            Gtk.ShortcutTrigger.parse_string("<Control>f"),
+            Gtk.CallbackAction.new(lambda *_: search_btn.set_active(True) or
+                                   self.search_entry.grab_focus() or True)))
+        self.add_controller(shortcuts)
+        views = Gtk.Box(spacing=0, halign=Gtk.Align.CENTER, margin_top=6, margin_bottom=6)
+        views.add_css_class("linked")
+        first = None
+        for value, label in (("todos", "Todos"), ("favoritos", "Favoritos"),
+                             ("jogando", "Jogando"), ("quero-jogar", "Quero jogar"),
+                             ("terminados", "Terminados")):
+            btn = Gtk.ToggleButton(label=label, active=value == "todos")
+            if first is None:
+                first = btn
+            else:
+                btn.set_group(first)
+            btn.connect("toggled", self._on_view, value)
+            views.append(btn)
+        view.add_top_bar(views)
 
         self.hero = Hero()
         self.hero.connect("play-requested", lambda _w, gid: self.play(gid))
@@ -113,6 +146,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("force-play", lambda _w, gid: self.force_play(gid))
         self.shelf.connect("properties", lambda _w, gid: self.open_properties(gid))
         self.shelf.connect("diagnose", lambda _w, gid: self.open_diagnose(gid))
+        self.shelf.connect("toggle-favorite", lambda _w, gid: self.toggle_favorite(gid))
+        self.shelf.connect("set-category", lambda _w, gid, c: self.set_category(gid, c))
         self.shelf.connect("cancel-queued", lambda _w, key: self.cancel_queued(key))
         self.shelf.connect("cancel-install", lambda _w, gid: self._confirm_cancel_install(gid))
         self.hero.connect("force-requested", lambda _w, gid: self.force_play(gid))
@@ -126,6 +161,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.stack.add_named(main, "main")
         self.stack.add_named(empty, "empty")
+        self.stack.add_named(Adw.StatusPage(title="Nenhum jogo encontrado",
+                                            description="Tente outra busca ou outra lista",
+                                            icon_name="system-search-symbolic"), "nofound")
         self.toasts.set_child(self.stack)
         self.drop_hint = Gtk.Box(can_target=False, can_focus=False)
         self.drop_hint.add_css_class("drop-hint")
@@ -855,6 +893,23 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast("Não foi possível salvar a ordem escolhida")
         self.refresh()
 
+    def _on_view(self, button, value) -> None:
+        if button.get_active():
+            self.view = value
+            self.refresh()
+
+    def toggle_favorite(self, gid: str) -> None:
+        # _mutate defers while a worker owns the file; update_game writes under the lock
+        # so the launcher's concurrent playtime write is never lost
+        def flip(g: Game) -> None:
+            g.favorite = not g.favorite
+        self._mutate(lambda: self.lib.update_game(gid, flip))
+
+    def set_category(self, gid: str, category: str) -> None:
+        def put(g: Game) -> None:
+            g.category = category or None
+        self._mutate(lambda: self.lib.update_game(gid, put))
+
     def select(self, game_id: str) -> None:
         self.selected = game_id
         self._update_hero()
@@ -867,10 +922,15 @@ class MainWindow(Adw.ApplicationWindow):
             ok = [g for g in games if g.status == "ok"]
             pick = last or (ok[0] if ok else None)
             self.selected = pick.id if pick else None
-        self.stack.set_visible_child_name("main" if games or queued else "empty")
+        shown = filtering.apply(games + queued, self.search_entry.get_text(), self.view)
+        if not (games or queued):
+            page = "empty"
+        else:
+            page = "main" if shown else "nofound"
+        self.stack.set_visible_child_name(page)
         self.shelf.play_blocked = self._busy  # no playing while an install/uninstall runs
         self.hero.set_blocked(self._busy_label if self._busy else None)
-        self.shelf.set_games(games + queued, self.selected)
+        self.shelf.set_games(shown, self.selected)
         self._update_hero()
 
     def _update_hero(self) -> None:

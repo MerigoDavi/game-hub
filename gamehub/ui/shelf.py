@@ -27,6 +27,8 @@ class Shelf(Gtk.ScrolledWindow):
         "force-play": SIG,
         "properties": SIG,
         "diagnose": SIG,
+        "toggle-favorite": SIG,
+        "set-category": (GObject.SignalFlags.RUN_FIRST, None, (str, str)),
         "cancel-queued": SIG,
         "cancel-install": SIG,
     }
@@ -145,6 +147,12 @@ class Shelf(Gtk.ScrolledWindow):
                 play.set_tooltip_text("Aguarde a instalação terminar")
             overlay.add_overlay(play)
             overlay.add_overlay(self._make_menu(game))
+            if game.favorite:
+                star = Gtk.Image(icon_name="starred-symbolic", halign=Gtk.Align.START,
+                                 valign=Gtk.Align.START, margin_top=8, margin_start=8,
+                                 can_target=False)
+                star.add_css_class("card-star")
+                overlay.add_overlay(star)
         else:
             overlay.add_overlay(self._make_status(game))
         return wrap
@@ -158,7 +166,21 @@ class Shelf(Gtk.ScrolledWindow):
             act = Gio.SimpleAction.new(action, None)
             act.connect("activate", lambda *_a, s=signal: self.emit(s, game.id))
             group.add_action(act)
+        fav = Gio.SimpleAction.new_stateful("favorite", None, GLib.Variant("b", game.favorite))
+        fav.connect("activate", lambda *_a: self.emit("toggle-favorite", game.id))
+        group.add_action(fav)
+        cat = Gio.SimpleAction.new_stateful("category", GLib.VariantType.new("s"),
+                                            GLib.Variant("s", game.category or ""))
+        cat.connect("change-state",
+                    lambda _a, value: self.emit("set-category", game.id, value.get_string()))
+        group.add_action(cat)
         menu = Gio.Menu()
+        menu.append("Favorito", "card.favorite")
+        categories = Gio.Menu()
+        for label, value in (("Nenhuma", ""), ("Jogando", "jogando"),
+                             ("Quero jogar", "quero-jogar"), ("Terminado", "terminados")):
+            categories.append(label, f"card.category('{value}')")
+        menu.append_submenu("Categoria", categories)
         menu.append("Forçar abrir", "card.force")
         if self.monitors and is_unity(game):
             mon = Gio.SimpleAction.new_stateful("monitor", GLib.VariantType.new("i"),
