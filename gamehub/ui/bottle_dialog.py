@@ -23,7 +23,7 @@ class BottleDialog(Adw.PreferencesDialog):
                  sync_dir: Path | None = None,
                  on_sync_dir: Callable[[Path | None], None] | None = None,
                  sgdb_key: str | None = None,
-                 on_sgdb_key: Callable[[str | None], None] | None = None):
+                 on_sgdb_key: Callable[[str | None], bool] | None = None):
         super().__init__(title="Preferências da garrafa", content_width=520, content_height=640)
         self._bottles = bottles
         self._toast = toast
@@ -85,7 +85,15 @@ class BottleDialog(Adw.PreferencesDialog):
             self._key_row = Adw.PasswordEntryRow(title="Chave do SteamGridDB (opcional)")
             self._key_row.set_text(sgdb_key or "")
             self._key_row.set_show_apply_button(True)
-            self._key_row.connect("apply", lambda row: on_sgdb_key(row.get_text().strip() or None))
+            self._saved_key = sgdb_key or ""
+
+            def apply_key(row) -> None:
+                new = row.get_text().strip()
+                if on_sgdb_key(new or None):
+                    self._saved_key = new
+                else:
+                    row.set_text(self._saved_key)
+            self._key_row.connect("apply", apply_key)
             cg.add(self._key_row)
 
         more = Adw.PreferencesGroup()

@@ -59,6 +59,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.add_css_class("gamehub")
         self.cfg, self.lib, self.bottles = cfg, lib, bottles
         self._saves_busy: set[str] = set()
+        self._refetching: set[str] = set()
         self.selected: str | None = None
         self._busy = False  # a worker owns the library file (private copy) right now
         self._deferred: list = []
@@ -645,10 +646,21 @@ class MainWindow(Adw.ApplicationWindow):
         self._mutate(apply)
         return False
 
+    def _refetch_done(self, gid, appid, art) -> bool:
+        self._refetching.discard(gid)
+        if art is None or not art.cover:
+            self.toast("Não achei capa")
+        else:
+            self._apply_art(gid, appid, art, True)
+        return False
+
     def refetch_cover(self, gid: str) -> None:
         game = self.lib.get(gid)
         if game is None or self._refuse_if_busy():
             return
+        if gid in self._refetching:
+            return
+        self._refetching.add(gid)
         name, key = game.name, self.cfg.steamgriddb_key
         self.toast("Buscando capa…")
 
@@ -657,10 +669,7 @@ class MainWindow(Adw.ApplicationWindow):
                 appid, _n, art = fetch_art(name, self.cfg.art_dir / gid, sgdb_key=key)
             except Exception:
                 art = None
-            if art is None or not art.cover:
-                GLib.idle_add(self.toast, "Não achei capa")
-            else:
-                GLib.idle_add(self._apply_art, gid, appid, art, True)
+            GLib.idle_add(self._refetch_done, gid, appid, art)
         threading.Thread(target=work, daemon=True).start()
 
     def change_cover(self, gid: str) -> None:
@@ -806,14 +815,15 @@ class MainWindow(Adw.ApplicationWindow):
                      sgdb_key=self.cfg.steamgriddb_key,
                      on_sgdb_key=self._set_sgdb_key).present(self)
 
-    def _set_sgdb_key(self, key: str | None) -> None:
+    def _set_sgdb_key(self, key: str | None) -> bool:
         try:
             save_overrides(self.cfg.config_file, steamgriddb_key=key)
         except (OSError, ValueError):
             self.toast("Não deu para guardar a chave do SteamGridDB")
-            return
+            return False
         self.cfg = dataclasses.replace(self.cfg, steamgriddb_key=key)
         self.bottles.cfg = self.cfg
+        return True
 
     def _set_sync_dir(self, path: Path | None) -> None:
         try:

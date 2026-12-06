@@ -30,10 +30,38 @@ def _urlopen_get(url: str) -> bytes:
         return resp.read()
 
 
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward Authorization to another host on redirect."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and (urllib.parse.urlsplit(newurl).hostname
+                                != urllib.parse.urlsplit(req.full_url).hostname):
+            new.remove_header("Authorization")
+        return new
+
+
 def _sgdb_urlopen(url: str, headers: dict) -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": "game-hub", **headers})
-    with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
-        return resp.read()
+    opener = urllib.request.build_opener(_SafeRedirect)
+    with opener.open(req, timeout=_TIMEOUT) as resp:
+        return resp.read(MAX_COVER_BYTES + 1)
+
+
+def _sgdb_url_ok(url: str) -> bool:
+    parts = urllib.parse.urlsplit(url)
+    host = (parts.hostname or "").lower()
+    return parts.scheme == "https" and (host == "steamgriddb.com"
+                                        or host.endswith(".steamgriddb.com"))
+
+
+def _drop_other_covers(folder: Path, keep: Path) -> None:
+    for old in folder.glob("cover.*"):  # cover-custom.* does not match
+        if old != keep:
+            try:
+                old.unlink()
+            except OSError:
+                pass
 
 
 def _image_ext(data: bytes) -> str | None:
@@ -115,12 +143,14 @@ def sgdb_cover(name: str, key: str,
         grids = json.loads(fetch(f"{SGDB_API}/grids/game/{int(item['id'])}?dimensions=600x900", auth))
         url = next((g["url"] for g in grids.get("data") or []
                     if isinstance(g, dict) and isinstance(g.get("url"), str)), None)
-        if not url:
+        if not url or not _sgdb_url_ok(url):
             return None
         data = fetch(url, {})  # image CDN: no key sent
     except Exception:
         return None
-    return data if isinstance(data, bytes) and _image_ext(data) else None
+    if not isinstance(data, bytes) or len(data) > MAX_COVER_BYTES:
+        return None
+    return data if _image_ext(data) else None
 
 
 def _norm(text: str) -> str:
@@ -169,6 +199,7 @@ def fetch_art(
             try:
                 _write_atomic(path, data)
                 art.cover = str(path.resolve())
+                _drop_other_covers(path.parent, path)
             except OSError:
                 pass
     return appid, sname, art

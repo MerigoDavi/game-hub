@@ -154,8 +154,77 @@ def test_fetch_art_falls_back_to_sgdb(tmp_path):
         if "autocomplete" in url:
             return b'{"data":[{"id":1,"name":"Am I Nima"}]}'
         if "/grids/" in url:
-            return b'{"data":[{"url":"https://cdn/x.png"}]}'
+            return b'{"data":[{"url":"https://cdn.steamgriddb.com/x.png"}]}'
         return PNG
 
     _, _, art = fetch_art("Am I Nima", tmp_path, off, sgdb_key="K", sgdb_fetch=sg)
     assert art.cover.endswith("cover.png") and Path(art.cover).read_bytes() == PNG
+
+
+def test_custom_cover_rejects_too_big(tmp_path):
+    import pytest
+    from gamehub.core.art import MAX_COVER_BYTES, set_custom_cover
+    big = tmp_path / "big.png"
+    with open(big, "wb") as f:
+        f.write(PNG)
+        f.truncate(MAX_COVER_BYTES + 1)
+    with pytest.raises(ValueError):
+        set_custom_cover("g1", big, tmp_path / "art")
+
+
+def test_custom_cover_rejects_wrong_magic(tmp_path):
+    import pytest
+    from gamehub.core.art import set_custom_cover
+    jpg_as_png = tmp_path / "a.png"
+    jpg_as_png.write_bytes(b"GIF89a....")
+    with pytest.raises(ValueError):
+        set_custom_cover("g1", jpg_as_png, tmp_path / "art")
+
+
+def _sg(url_out, image=PNG):
+    def fake(url, headers):
+        if "autocomplete" in url:
+            return b'{"data":[{"id":1,"name":"Am I Nima"}]}'
+        if "/grids/" in url:
+            return ('{"data":[{"url":"%s"}]}' % url_out).encode()
+        return image
+    return fake
+
+
+def test_sgdb_rejects_bad_image_urls():
+    from gamehub.core.art import sgdb_cover
+    for bad in ("file:///etc/passwd", "http://cdn.steamgriddb.com/a.png",
+                "https://evil.example/a.png", "https://steamgriddb.com.evil.io/a.png"):
+        assert sgdb_cover("Am I Nima", "K", _sg(bad)) is None
+    assert sgdb_cover("Am I Nima", "K", _sg("https://cdn2.steamgriddb.com/a.png")) == PNG
+
+
+def test_sgdb_rejects_oversized_image():
+    from gamehub.core.art import MAX_COVER_BYTES, sgdb_cover
+    big = PNG + b"0" * MAX_COVER_BYTES
+    assert sgdb_cover("Am I Nima", "K", _sg("https://cdn.steamgriddb.com/a.png", big)) is None
+
+
+def test_redirect_to_other_host_drops_authorization():
+    import urllib.request
+    from gamehub.core.art import _SafeRedirect
+    req = urllib.request.Request("https://www.steamgriddb.com/api/v2/x",
+                                 headers={"Authorization": "Bearer K"})
+    h = _SafeRedirect()
+    other = h.redirect_request(req, None, 302, "Found", {}, "https://evil.example/y")
+    same = h.redirect_request(req, None, 302, "Found", {}, "https://www.steamgriddb.com/z")
+    assert not other.has_header("Authorization")
+    assert same.has_header("Authorization")
+
+
+def test_fetch_art_removes_stale_covers_but_not_custom(tmp_path):
+    (tmp_path / "cover.jpg").write_bytes(b"old")
+    (tmp_path / "cover-custom.png").write_bytes(PNG)
+
+    def off(url):
+        raise URLError("x")
+    _, _, art = fetch_art("Am I Nima", tmp_path, off, sgdb_key="K",
+                          sgdb_fetch=_sg("https://cdn.steamgriddb.com/a.png"))
+    assert art.cover.endswith("cover.png")
+    assert not (tmp_path / "cover.jpg").exists()
+    assert (tmp_path / "cover-custom.png").exists()
