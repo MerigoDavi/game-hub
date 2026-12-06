@@ -104,7 +104,10 @@ class MainWindow(Adw.ApplicationWindow):
         self.search_entry.connect("search-changed", lambda *_: self.refresh())
         self.search_bar = Gtk.SearchBar(child=self.search_entry, show_close_button=False)
         self.search_bar.connect_entry(self.search_entry)
-        self.search_bar.set_key_capture_widget(self)
+        self.search_bar.connect("notify::search-mode-enabled", self._on_search_mode)
+        keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        keys.connect("key-pressed", self._on_type_to_search)
+        self.add_controller(keys)
         search_btn = Gtk.ToggleButton(icon_name="system-search-symbolic",
                                       tooltip_text="Buscar (Ctrl+F)")
         search_btn.bind_property("active", self.search_bar, "search-mode-enabled",
@@ -898,17 +901,45 @@ class MainWindow(Adw.ApplicationWindow):
             self.view = value
             self.refresh()
 
+    def _on_search_mode(self, bar, _pspec) -> None:
+        if not bar.get_search_mode():
+            self.search_entry.set_text("")  # never leave a hidden filter behind
+
+    def _on_type_to_search(self, _ctl, keyval, _code, state) -> bool:
+        """Typing on the shelf starts a search; never while a dialog is open or a field has focus."""
+        if state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK
+                    | Gdk.ModifierType.SUPER_MASK):
+            return False
+        if self.get_visible_dialog() is not None:
+            return False
+        if isinstance(self.get_focus(), (Gtk.Editable, Gtk.TextView)):
+            return False
+        ch = chr(Gdk.keyval_to_unicode(keyval)) if Gdk.keyval_to_unicode(keyval) else ""
+        if not ch or not ch.isprintable() or ch.isspace():
+            return False
+        self.search_bar.set_search_mode(True)
+        self.search_entry.set_text(self.search_entry.get_text() + ch)
+        self.search_entry.grab_focus()
+        self.search_entry.set_position(-1)
+        return True
+
+    def _deferred_note(self) -> None:
+        if self._busy:
+            self.toast("Será aplicado quando terminar")
+
     def toggle_favorite(self, gid: str) -> None:
         # _mutate defers while a worker owns the file; update_game writes under the lock
         # so the launcher's concurrent playtime write is never lost
         def flip(g: Game) -> None:
             g.favorite = not g.favorite
         self._mutate(lambda: self.lib.update_game(gid, flip))
+        self._deferred_note()
 
     def set_category(self, gid: str, category: str) -> None:
         def put(g: Game) -> None:
             g.category = category or None
         self._mutate(lambda: self.lib.update_game(gid, put))
+        self._deferred_note()
 
     def select(self, game_id: str) -> None:
         self.selected = game_id

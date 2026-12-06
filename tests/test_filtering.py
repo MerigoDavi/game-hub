@@ -36,3 +36,11 @@ def test_installing_always_in_todos():
     games = [g("Celeste"), g("Fila", status="queued"), g("Baixando", status="installing")]
     assert names(filtering.apply(games, "zzz", "todos")) == ["Fila", "Baixando"]
     assert names(filtering.apply(games, "", "favoritos")) == []
+
+
+def test_query_combined_with_view():
+    games = [g("Pokémon Red", favorite=True), g("Pokémon Gold"), g("Celeste", favorite=True)]
+    assert names(filtering.apply(games, "pokemon", "favoritos")) == ["Pokémon Red"]
+    games[1].category = "jogando"
+    assert names(filtering.apply(games, "gold", "jogando")) == ["Pokémon Gold"]
+    assert names(filtering.apply(games, "celeste", "jogando")) == []
