@@ -884,20 +884,23 @@ class MainWindow(Adw.ApplicationWindow):
         game = self.lib.get(gid)
         if game is None or self._import_blocked(gid, game):
             return
-        latest = saves.latest_backup(game, self.cfg)
-        if latest is None:
+        backups = saves.list_backups(game, self.cfg)
+        if not backups:
             self.toast("Ainda não há backup deste jogo")
             return
+        drop = Gtk.DropDown(model=Gtk.StringList.new([saves.backup_label(p) for p in backups]))
+        drop.set_selected(0)
         alert = Adw.AlertDialog(
-            heading="Restaurar o último backup?",
-            body="Os saves atuais voltam para o estado do backup. "
+            heading="Restaurar backup",
+            body="Escolha o backup. Os saves voltam exatamente ao estado dele. "
                  "Antes disso, o estado atual também é guardado em backup.")
+        alert.set_extra_child(drop)
         alert.add_response("cancel", "Cancelar")
         alert.add_response("restore", "Restaurar")
         alert.set_default_response("cancel")
         alert.set_close_response("cancel")
-        alert.connect("response", lambda _a, r: self._start_import(gid, game, latest)
-                      if r == "restore" else None)
+        alert.connect("response", lambda _a, r: self._start_import(
+            gid, game, backups[drop.get_selected()]) if r == "restore" else None)
         alert.present(self)
 
     def open_properties(self, game_id: str) -> None:
@@ -1003,6 +1006,9 @@ class MainWindow(Adw.ApplicationWindow):
     def force_play(self, game_id: str) -> None:
         game = self.lib.get(game_id)
         if game is None:
+            return
+        if game_id in self._saves_busy:
+            self.toast("Aguarde a importação terminar")
             return
         if self._busy:
             self.toast("Aguarde a operação atual terminar para jogar")

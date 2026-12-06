@@ -208,7 +208,7 @@ class Shelf(Gtk.ScrolledWindow):
         saves.append("Exportar…", "card.saves-export")
         saves.append("Importar arquivo…", "card.saves-import-file")
         saves.append("Importar pasta…", "card.saves-import-folder")
-        saves.append("Restaurar último backup", "card.saves-restore")
+        saves.append("Restaurar backup…", "card.saves-restore")
         menu.append_submenu("Saves", saves)
         menu.append("Propriedades", "card.properties")
         menu.append("Diagnóstico", "card.diagnose")

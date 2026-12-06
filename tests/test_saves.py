@@ -372,3 +372,130 @@ def test_save_overrides_refuses_bad_json(tmp_path):
     with pytest.raises(ValueError):
         save_overrides(f, saves_sync_dir=tmp_path)
     assert f.read_text() == "{oops"
+
+
+# ---- re-review round ----
+def test_backup_and_restore_with_url_js_and_startup(cfg, tmp_path):
+    d = _game_dir(cfg)
+    put(d / "Readme.url", "u")
+    put(d / "settings.js", "j")
+    put(d / "startup/x.sav", "s")
+    put(d / "ok.sav", "ok")
+    g = mk(cfg)
+    z = tmp_path / "e.zip"
+    assert saves.export_zip([d], z, cfg.drive_c, g) == 2  # s.sav + ok.sav
+    src = put(tmp_path / "n.sav", "n")
+    saves.import_any(src, g, cfg, saves.backup_dir_for(g, cfg))
+    saves.import_any(saves.latest_backup(g, cfg), g, cfg, saves.backup_dir_for(g, cfg))
+    saves.import_any(z, g, cfg, saves.backup_dir_for(g, cfg))
+    assert (d / "Readme.url").exists() and (d / "startup/x.sav").exists()
+
+
+def test_restore_is_exact(cfg, tmp_path):
+    d = _game_dir(cfg)
+    put(d / "user1.dat", "orig")
+    outside = put(cfg.drive_c / "users/steamuser/Documents/other.txt", "o")
+    g = mk(cfg)
+    bkdir = saves.backup_dir_for(g, cfg)
+    src = tmp_path / "src"
+    put(src / "user1.dat", "NEW")
+    put(src / "user2.dat", "two")
+    put(src / "sub/deep.dat", "d")
+    saves.import_any(src, g, cfg, bkdir)
+    assert (d / "user2.dat").exists()
+    saves.import_any(saves.latest_backup(g, cfg), g, cfg, bkdir)
+    assert not (d / "user2.dat").exists()
+    assert not (d / "sub").exists()
+    assert (d / "user1.dat").read_text() == "orig"
+    assert outside.read_text() == "o"
+    assert d.is_dir()
+
+
+def test_list_backups_newest_first_and_label(cfg, tmp_path):
+    _game_dir(cfg)
+    g = mk(cfg)
+    bk = saves.backup_dir_for(g, cfg)
+    for i in range(3):
+        saves.import_any(put(tmp_path / f"f{i}.sav", str(i)), g, cfg, bk)
+    lst = saves.list_backups(g, cfg)
+    assert len(lst) == 3 and lst[0] == saves.latest_backup(g, cfg)
+    assert saves.backup_label(Path("20261205-140309.zip")) == "05/12/2026 14:03:09"
+
+
+def test_symlinked_game_folder_outside_bottle_dropped(cfg, tmp_path):
+    u = user(cfg)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (u / "AppData/Roaming").mkdir(parents=True)
+    os.symlink(outside, u / "AppData/Roaming/CoolGame")
+    assert saves.guess_save_dirs(mk(cfg), cfg) == []
+
+
+def _hub_zip(path, members, marker='{"game_id": "cool-game", "game_name": "Cool Game"}'):
+    with zipfile.ZipFile(path, "w") as zf:
+        if marker is not None:
+            zf.writestr(saves.MARKER, marker)
+        for name in members:
+            zf.writestr(name, "data")
+    return path
+
+
+def test_restore_fresh_bottle_other_username(cfg, tmp_path):
+    (cfg.drive_c / "users/davi").mkdir(parents=True)
+    (cfg.drive_c / "users/Public").mkdir(parents=True)
+    z = _hub_zip(tmp_path / "h.zip", [
+        "users/steamuser/AppData/LocalLow/Co/CoolGame/s.sav",
+        "users/steamuser/Documents/My Games/Cool Game/d/t.sav"])
+    g = mk(cfg)
+    bk, n = saves.import_any(z, g, cfg, saves.backup_dir_for(g, cfg))
+    assert n == 2 and bk.is_file()
+    assert (cfg.drive_c / "users/davi/AppData/LocalLow/Co/CoolGame/s.sav").is_file()
+    assert (cfg.drive_c / "users/davi/Documents/My Games/Cool Game/d/t.sav").is_file()
+    assert not (cfg.drive_c / "users/steamuser").exists()
+
+
+def test_restore_when_only_one_of_two_folders_exists(cfg, tmp_path):
+    u = user(cfg)
+    (u / "Documents/My Games/Cool Game").mkdir(parents=True)
+    z = _hub_zip(tmp_path / "h.zip", [
+        "users/steamuser/AppData/Roaming/Cool Game/a.sav",
+        "users/steamuser/Documents/My Games/Cool Game/b.sav"])
+    g = mk(cfg)
+    _, n = saves.import_any(z, g, cfg, saves.backup_dir_for(g, cfg))
+    assert n == 2
+    assert (u / "AppData/Roaming/Cool Game/a.sav").is_file()
+
+
+def test_crafted_zip_into_temp_rejected(cfg, tmp_path):
+    user(cfg)
+    z = _hub_zip(tmp_path / "h.zip", ["users/steamuser/AppData/Local/Temp/x.sav"])
+    with pytest.raises(ValueError):
+        saves.import_any(z, mk(cfg), cfg, tmp_path / "bk")
+    assert not (cfg.drive_c / "users/steamuser/AppData").exists()
+    assert not (tmp_path / "bk").exists()
+
+
+def test_marker_without_game_id_needs_existing_folder(cfg, tmp_path):
+    user(cfg)
+    z = _hub_zip(tmp_path / "h.zip", ["users/steamuser/AppData/Roaming/Cool Game/a.sav"],
+                 marker="{}")
+    with pytest.raises(ValueError):
+        saves.import_any(z, mk(cfg), cfg, tmp_path / "bk")
+    assert not (cfg.drive_c / "users/steamuser/AppData").exists()
+
+
+def test_ambiguous_users_refused(cfg, tmp_path):
+    (cfg.drive_c / "users/a").mkdir(parents=True)
+    (cfg.drive_c / "users/b").mkdir(parents=True)
+    z = _hub_zip(tmp_path / "h.zip", ["users/steamuser/AppData/Roaming/Cool Game/a.sav"])
+    with pytest.raises(ValueError, match="usuário do Wine"):
+        saves.import_any(z, mk(cfg), cfg, tmp_path / "bk")
+    assert not (tmp_path / "bk").exists()
+
+
+def test_other_game_id_but_same_name_may_create(cfg, tmp_path):
+    user(cfg)
+    z = _hub_zip(tmp_path / "h.zip", ["users/steamuser/AppData/Roaming/Cool Game/a.sav"],
+                 marker='{"game_id": "x", "game_name": "cool  game"}')
+    saves.import_any(z, mk(cfg), cfg, tmp_path / "bk")
+    assert (cfg.drive_c / "users/steamuser/AppData/Roaming/Cool Game/a.sav").is_file()

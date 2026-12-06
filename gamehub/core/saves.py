@@ -91,8 +91,11 @@ def guess_save_dirs(game: Game, cfg: Config) -> list[Path]:
     found: list[Path] = []
 
     def add(p: Path) -> None:
-        if p.is_dir() and p not in found:
-            found.append(p)
+        if not p.is_dir() or p in found:
+            return
+        if p.is_symlink() and not _inside(p.resolve(), cfg.drive_c.resolve()):
+            return  # the game folder itself points out of the bottle
+        found.append(p)
 
     saved = _game_save_dir(game, cfg)
     if saved is not None:
@@ -118,6 +121,27 @@ def _files(root: Path):
             if fn.casefold() in JUNK or p.is_symlink() or not p.is_file():
                 continue
             yield p
+
+
+def _arc_ok(arc: str) -> bool:
+    parts = PurePosixPath(arc).parts
+    if not parts or _is_junk(parts):
+        return False
+    if any(p.casefold() in DENY_PARTS for p in parts):
+        return False
+    return Path(parts[-1]).suffix.casefold() not in DENY_EXT
+
+
+def _collect(dirs: list[Path], drive_c: Path) -> list[tuple[Path, str]]:
+    """Files of the save dirs that the hub would also accept back on import."""
+    entries, seen = [], set()
+    for d in dirs:
+        for f in _files(Path(d)):
+            arc = _rel(f, drive_c)
+            if arc not in seen and _arc_ok(arc):
+                seen.add(arc)
+                entries.append((f, arc))
+    return entries
 
 
 def _rel(path: Path, base: Path) -> str:
@@ -153,15 +177,7 @@ def _write_zip(dest: Path, entries: list[tuple[Path, str]], marker: str) -> int:
 
 
 def export_zip(dirs: list[Path], dest: Path, drive_c: Path, game: Game | None = None) -> int:
-    entries: list[tuple[Path, str]] = []
-    seen: set[str] = set()
-    for d in dirs:
-        for f in _files(Path(d)):
-            arc = _rel(f, drive_c)
-            if arc not in seen:
-                seen.add(arc)
-                entries.append((f, arc))
-    return _write_zip(Path(dest), entries, _marker(game))
+    return _write_zip(Path(dest), _collect(dirs, drive_c), _marker(game))
 
 
 def _unsafe(info: zipfile.ZipInfo) -> bool:
@@ -228,30 +244,43 @@ def _backup(allowed: list[Path], drive_c: Path, backup_dir: Path, game: Game | N
     while path.exists():
         n += 1
         path = backup_dir / f"{stamp}-{n}.zip"
-    entries, seen = [], set()
-    for d in allowed:
-        for f in _files(Path(d)):
-            arc = _rel(f, drive_c)
-            if arc not in seen:
-                seen.add(arc)
-                entries.append((f, arc))
-    _write_zip(path, entries, _marker(game, backup=True))
+    _write_zip(path, _collect(allowed, drive_c), _marker(game, backup=True))
     return path
 
 
-def _commit(items: list[tuple[Path, Callable]], allowed: list[Path], drive_c: Path,
-            backup_dir: Path, game: Game | None, mismatch: str | None = None) -> tuple[Path, int]:
+def _prune(allowed: list[Path], keep: set[str], drive_c: Path) -> None:
+    """Exact restore: remove files (and emptied subfolders) the backup doesn't have.
+    Only inside the save dirs; denylisted and junk files are never touched."""
+    for d in allowed:
+        for f, arc in _collect([d], drive_c):
+            if arc.casefold() not in keep:
+                f.unlink(missing_ok=True)
+        for dirpath, _dirs, _files_ in os.walk(d, topdown=False):
+            if Path(dirpath) != Path(d):
+                try:
+                    os.rmdir(dirpath)
+                except OSError:
+                    pass
+
+
+def _commit(items: list[tuple[Path, Callable]], valid: Callable[[Path], bool],
+            allowed: list[Path], drive_c: Path, backup_dir: Path, game: Game | None,
+            mismatch: str | None = None, exact: bool = False) -> tuple[Path, int]:
     """items: (destination, copy(dest)). Validates all, backs up, then copies."""
     for dest, _ in items:
-        if not _valid_dest(dest, allowed):
+        if not valid(dest):
             if mismatch:
                 raise ValueError(f"Este backup é de outro jogo: {mismatch}")
+            if not allowed:
+                raise ValueError(NO_SAVE_MSG)
             raise ValueError("Esse arquivo não cabe nas pastas de save deste jogo")
     backup = _backup(allowed, drive_c, Path(backup_dir), game)
     try:
         for dest, copy in items:
             dest.parent.mkdir(parents=True, exist_ok=True)
             copy(dest)
+        if exact:
+            _prune(allowed, {_rel(d, drive_c).casefold() for d, _ in items}, drive_c)
     except Exception as exc:
         raise SaveImportError(backup) from exc
     return backup, len(items)
@@ -279,21 +308,98 @@ def _read_marker(src: Path) -> dict | None:
         return None
 
 
+def real_user(drive_c: Path) -> Path:
+    """The bottle's one Wine user folder (not Public), or ValueError."""
+    try:
+        users = [p for p in (Path(drive_c) / "users").iterdir()
+                 if p.is_dir() and p.name.casefold() != "public"]
+    except OSError:
+        users = []
+    if len(users) != 1:
+        raise ValueError("Não consegui identificar o usuário do Wine da garrafa")
+    return _lex(users[0])
+
+
+def _ordinary(part: str) -> bool:
+    low = part.casefold()
+    return bool(part) and part not in (".", "..") and low not in GENERIC \
+        and low not in DENY_PARTS and low not in JUNK
+
+
+def _creatable_base(dest: Path, user: Path, game: Game) -> Path | None:
+    """The game folder `dest` would live in, if it has one of the allowed shapes."""
+    try:
+        rel = _lex(dest).relative_to(_lex(user)).parts
+    except ValueError:
+        return None
+    low = [p.casefold() for p in rel]
+    if low[:2] == ["appdata", "locallow"] and len(rel) >= 4:
+        if not _ordinary(rel[2]):
+            return None
+        n = 4
+    elif low[:2] in (["appdata", "roaming"], ["appdata", "local"],
+                     ["documents", "my games"]) and len(rel) >= 3:
+        n = 3
+    elif low[:1] == ["saved games"] and len(rel) >= 2:
+        n = 2
+    else:
+        return None
+    if not _matches(rel[n - 1], game.name):
+        return None
+    return user.joinpath(*rel[:n])
+
+
+def _may_create(marker: dict, game: Game) -> bool:
+    gid = marker.get("game_id")
+    if not isinstance(gid, str) or not gid:
+        return False
+    if gid == game.id:
+        return True
+    name = marker.get("game_name")
+    return isinstance(name, str) and bool(_norm(name)) and _norm(name) == _norm(game.name)
+
+
+def _creatable_ok(dest: Path, user: Path, game: Game, drive_c: Path) -> bool:
+    base = _creatable_base(dest, user, game)
+    if base is None:
+        return False
+    if base.is_symlink() and not _inside(base.resolve(), Path(drive_c).resolve()):
+        return False
+    try:
+        Path(dest).resolve().relative_to(base.resolve())
+        return True
+    except ValueError:
+        return False
+
+
 def _import_hub(src: Path, drive_c: Path, backup_dir: Path, allowed: list[Path],
                 game: Game | None) -> tuple[Path, int]:
     marker = _read_marker(src) or {}
     other = None
     if game is not None and marker.get("game_id") not in (None, game.id):
         other = str(marker.get("game_name") or marker.get("game_id"))
+    create = game is not None and _may_create(marker, game)
+    user: Path | None = None
     with zipfile.ZipFile(src) as zf:
         items = []
         for info in _members(zf):
             if info.filename == MARKER:
                 continue
             parts = PurePosixPath(info.filename.replace("\\", "/")).parts
+            if parts[0].casefold() == "users":
+                if len(parts) < 3:
+                    raise ValueError(f"Arquivo de save inválido: {info.filename}")
+                user = user or real_user(drive_c)
+                parts = ("users", user.name, *parts[2:])
             _check_parts(parts)
             items.append((_case_path(drive_c, parts), _zip_copier(zf, info)))
-        return _commit(items, allowed, drive_c, backup_dir, game, other)
+
+        def valid(dest: Path) -> bool:
+            if _valid_dest(dest, allowed):
+                return True
+            return bool(create and user and _creatable_ok(dest, user, game, drive_c))
+        return _commit(items, valid, allowed, drive_c, backup_dir, game, other,
+                       exact=bool(marker.get("backup") is True))
 
 
 def import_zip(src: Path, drive_c: Path, backup_dir: Path, allowed: list[Path],
@@ -305,12 +411,12 @@ def import_any(src, game: Game, cfg: Config, backup_dir: Path) -> tuple[Path, in
     """src: a path, or a list of files. Returns (backup zip, files copied)."""
     srcs = [Path(x) for x in (src if isinstance(src, (list, tuple)) else [src])]
     allowed = guess_save_dirs(game, cfg)
-    if not allowed:
-        raise ValueError(NO_SAVE_MSG)
     one = srcs[0]
     if len(srcs) == 1 and one.is_file() and zipfile.is_zipfile(one) \
             and _read_marker(one) is not None:
         return _import_hub(one, cfg.drive_c, Path(backup_dir), allowed, game)
+    if not allowed:
+        raise ValueError(NO_SAVE_MSG)
     target = allowed[0]
     items: list[tuple[Path, Callable]] = []
     zf = None
@@ -341,7 +447,8 @@ def import_any(src, game: Game, cfg: Config, backup_dir: Path) -> tuple[Path, in
                     raise ValueError("Não achei o arquivo escolhido.")
                 _check_parts((f.name,))
                 items.append((_case_path(target, (f.name,)), _file_copier(f)))
-        return _commit(items, allowed, cfg.drive_c, Path(backup_dir), game)
+        return _commit(items, lambda d: _valid_dest(d, allowed), allowed, cfg.drive_c,
+                       Path(backup_dir), game)
     finally:
         if zf is not None:
             zf.close()
@@ -351,12 +458,27 @@ def backup_dir_for(game: Game, cfg: Config) -> Path:
     return cfg.data_dir / "save-backups" / game.id
 
 
-def latest_backup(game: Game, cfg: Config) -> Path | None:
+def list_backups(game: Game, cfg: Config) -> list[Path]:
+    """Pre-import backups of this game, newest first."""
     try:
         zips = [p for p in backup_dir_for(game, cfg).glob("*.zip") if p.is_file()]
     except OSError:
-        return None
-    return max(zips, key=lambda p: (p.stat().st_mtime_ns, p.name), default=None)
+        return []
+    return sorted(zips, key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
+
+
+def latest_backup(game: Game, cfg: Config) -> Path | None:
+    found = list_backups(game, cfg)
+    return found[0] if found else None
+
+
+def backup_label(path: Path) -> str:
+    """'05/12/2026 14:03:09' from a backup file name (falls back to the name)."""
+    m = re.match(r"^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})", Path(path).name)
+    if not m:
+        return Path(path).stem
+    y, mo, d, h, mi, se = m.groups()
+    return f"{d}/{mo}/{y} {h}:{mi}:{se}"
 
 
 def sync(game: Game, cfg: Config, now: Callable[[], datetime] = datetime.now) -> Path | None:
