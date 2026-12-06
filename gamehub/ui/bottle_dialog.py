@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import subprocess
 import threading
+from pathlib import Path
 from typing import Callable
 
 import gi
@@ -18,11 +19,15 @@ class BottleDialog(Adw.PreferencesDialog):
     """Wine version and common dependencies of the bottle (shared by all games)."""
 
     def __init__(self, bottles: Bottles, toast: Callable[[str], None],
-                 on_busy: Callable[[str | None], bool] = lambda _l: True):
+                 on_busy: Callable[[str | None], bool] = lambda _l: True,
+                 sync_dir: Path | None = None,
+                 on_sync_dir: Callable[[Path | None], None] | None = None):
         super().__init__(title="Preferências da garrafa", content_width=520, content_height=640)
         self._bottles = bottles
         self._toast = toast
         self._on_busy = on_busy  # label while a bottle task runs, None when it ends
+        self._sync_dir = sync_dir
+        self._on_sync_dir = on_sync_dir
         self._runners: list[str] = []
         self._current = ""
         self._reverting = False
@@ -57,6 +62,19 @@ class BottleDialog(Adw.PreferencesDialog):
             self._rows[dep] = (row, btn, spinner)
             self._show_state(dep, dep in installed)
 
+        if on_sync_dir is not None:
+            sg = Adw.PreferencesGroup(title="Saves")
+            page.add(sg)
+            self._sync_row = Adw.ActionRow(title="Pasta de backup dos saves")
+            choose = Gtk.Button(label="Escolher…", valign=Gtk.Align.CENTER)
+            choose.connect("clicked", lambda *_: self._choose_sync())
+            self._clear_btn = Gtk.Button(label="Limpar", valign=Gtk.Align.CENTER)
+            self._clear_btn.connect("clicked", lambda *_: self._set_sync(None))
+            self._sync_row.add_suffix(choose)
+            self._sync_row.add_suffix(self._clear_btn)
+            sg.add(self._sync_row)
+            self._show_sync()
+
         more = Adw.PreferencesGroup()
         page.add(more)
         open_row = Adw.ActionRow(title="Abrir no Bottles", subtitle="Para mais opções da garrafa",
@@ -66,6 +84,29 @@ class BottleDialog(Adw.PreferencesDialog):
         more.add(open_row)
 
         threading.Thread(target=self._load_runners, daemon=True).start()
+
+    # ---- save backup folder -------------------------------------------
+    def _show_sync(self) -> None:
+        self._sync_row.set_subtitle(str(self._sync_dir) if self._sync_dir
+                                    else "Nenhuma. Os saves são copiados para lá ao fechar o jogo")
+        self._clear_btn.set_visible(self._sync_dir is not None)
+
+    def _set_sync(self, path: Path | None) -> None:
+        self._sync_dir = path
+        self._on_sync_dir(path)
+        self._show_sync()
+
+    def _choose_sync(self) -> None:
+        dlg = Gtk.FileDialog(title="Pasta de backup dos saves")
+
+        def done(d, res) -> None:
+            try:
+                gfile = d.select_folder_finish(res)
+            except GLib.Error:
+                return
+            if gfile and gfile.get_path():
+                self._set_sync(Path(gfile.get_path()))
+        dlg.select_folder(self.get_root(), None, done)
 
     # ---- Wine version --------------------------------------------------
     def _load_runners(self) -> None:

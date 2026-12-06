@@ -15,6 +15,7 @@ class Config:
     data_dir: Path
     apps_dir: Path
     config_file: Path
+    saves_sync_dir: Path | None = None
 
     @property
     def bottle_dir(self) -> Path:
@@ -35,6 +36,31 @@ class Config:
     @property
     def art_dir(self) -> Path:
         return self.data_dir / "art"
+
+
+def _opt_path(value) -> Path | None:
+    return Path(value).expanduser() if isinstance(value, str) and value.strip() else None
+
+
+def save_overrides(config_file: Path, **changes) -> None:
+    """Update keys in config.json atomically, keeping every other key. None removes a key."""
+    import os
+    try:
+        data = json.loads(Path(config_file).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    for key, value in changes.items():
+        if value is None:
+            data.pop(key, None)
+        else:
+            data[key] = str(value)
+    config_file = Path(config_file)
+    config_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp = config_file.with_name(config_file.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    os.replace(tmp, config_file)
 
 
 def load_config(home: Path | None = None, errors: list[str] | None = None) -> Config:
@@ -68,4 +94,5 @@ def load_config(home: Path | None = None, errors: list[str] | None = None) -> Co
         data_dir=pick("data_dir", home / ".local/share/game-hub"),
         apps_dir=pick("apps_dir", home / ".local/share/applications"),
         config_file=config_file,
+        saves_sync_dir=_opt_path(overrides.get("saves_sync_dir")),
     )

@@ -11,6 +11,7 @@ from gamehub.core.bottles import Bottles
 from gamehub.core.library import Game, Library
 from gamehub.core.monitor import launch_args
 from gamehub.core.power import PowerHold
+from gamehub.core import saves
 
 QUICK_EXIT_SECONDS = 15
 
@@ -42,4 +43,8 @@ def play(game: Game, *, cfg: Config, bottles: Bottles,
         Library(cfg.library_file).add_playtime(game.id, seconds, now())
     except (ValueError, TypeError, AttributeError, OSError):
         pass  # corrupt/unwritable library: the game still ran, skip recording
+    try:
+        saves.sync(game, cfg)
+    except Exception:
+        pass  # a backup problem must never break the launch path
     return SessionResult(seconds, returncode or 0, seconds < QUICK_EXIT_SECONDS)

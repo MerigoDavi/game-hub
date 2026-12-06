@@ -31,6 +31,9 @@ class Shelf(Gtk.ScrolledWindow):
         "set-category": (GObject.SignalFlags.RUN_FIRST, None, (str, str)),
         "cancel-queued": SIG,
         "cancel-install": SIG,
+        "saves-export": SIG,
+        "saves-import-file": SIG,
+        "saves-import-folder": SIG,
     }
 
     def __init__(self):
@@ -162,7 +165,10 @@ class Shelf(Gtk.ScrolledWindow):
         for action, signal in (("cover", "change-cover"), ("uninstall", "uninstall"),
                                ("force", "force-play"),
                                ("properties", "properties"),
-                               ("diagnose", "diagnose")):
+                               ("diagnose", "diagnose"),
+                               ("saves-export", "saves-export"),
+                               ("saves-import-file", "saves-import-file"),
+                               ("saves-import-folder", "saves-import-folder")):
             act = Gio.SimpleAction.new(action, None)
             act.connect("activate", lambda *_a, s=signal: self.emit(s, game.id))
             group.add_action(act)
@@ -196,6 +202,11 @@ class Shelf(Gtk.ScrolledWindow):
             for number, label in self.monitors:
                 sub.append(label, f"card.monitor({number})")
             menu.append_submenu("Monitor", sub)
+        saves = Gio.Menu()
+        saves.append("Exportar…", "card.saves-export")
+        saves.append("Importar arquivo…", "card.saves-import-file")
+        saves.append("Importar pasta…", "card.saves-import-folder")
+        menu.append_submenu("Saves", saves)
         menu.append("Propriedades", "card.properties")
         menu.append("Diagnóstico", "card.diagnose")
         menu.append("Trocar capa", "card.cover")

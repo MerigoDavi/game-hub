@@ -4,6 +4,7 @@ import dataclasses
 from datetime import datetime
 import shutil
 import threading
+import zipfile
 import uuid
 from pathlib import Path
 
@@ -13,7 +14,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
-from gamehub.core import desktop, diagnose, filtering, fmt, perf
+from gamehub.core import desktop, diagnose, filtering, fmt, perf, saves
 from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.gamesettings import program_options
@@ -21,7 +22,8 @@ from gamehub.core.install import (InstallCancelled, InstallFailed, finish_instal
                                   plan_install, retry_plan, run_install)
 from gamehub.core.library import Game, Library
 from gamehub.core.queue import InstallQueue
-from gamehub.core.running import windows_program_running
+from gamehub.config import save_overrides
+from gamehub.core.running import game_process_running, windows_program_running
 from gamehub.core.safety import safe_rmtree
 from gamehub.core.uninstall import uninstall
 from gamehub.ui.add_dialog import AddDialog, ArtFetch
@@ -149,6 +151,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("force-play", lambda _w, gid: self.force_play(gid))
         self.shelf.connect("properties", lambda _w, gid: self.open_properties(gid))
         self.shelf.connect("diagnose", lambda _w, gid: self.open_diagnose(gid))
+        self.shelf.connect("saves-export", lambda _w, gid: self.saves_export(gid))
+        self.shelf.connect("saves-import-file", lambda _w, gid: self.saves_import(gid, False))
+        self.shelf.connect("saves-import-folder", lambda _w, gid: self.saves_import(gid, True))
         self.shelf.connect("toggle-favorite", lambda _w, gid: self.toggle_favorite(gid))
         self.shelf.connect("set-category", lambda _w, gid, c: self.set_category(gid, c))
         self.shelf.connect("cancel-queued", lambda _w, key: self.cancel_queued(key))
@@ -769,7 +774,79 @@ class MainWindow(Adw.ApplicationWindow):
         if self._busy or self.runner.running:
             self.toast("Feche os jogos e espere as tarefas terminarem para mexer na garrafa")
             return
-        BottleDialog(self.bottles, self.toast, self._bottle_task).present(self)
+        BottleDialog(self.bottles, self.toast, self._bottle_task,
+                     sync_dir=self.cfg.saves_sync_dir,
+                     on_sync_dir=self._set_sync_dir).present(self)
+
+    def _set_sync_dir(self, path: Path | None) -> None:
+        try:
+            save_overrides(self.cfg.config_file, saves_sync_dir=path)
+        except OSError:
+            self.toast("Não deu para guardar a pasta de backup")
+            return
+        self.cfg = dataclasses.replace(self.cfg, saves_sync_dir=path)
+        self.bottles.cfg = self.cfg
+
+    # ---- save backups ---------------------------------------------------
+    def _saves_run(self, work, ok_text) -> None:
+        def thread() -> None:
+            try:
+                text = ok_text(work())
+            except (ValueError, OSError, zipfile.BadZipFile) as exc:
+                text = str(exc) or "Não deu certo"
+            GLib.idle_add(self.toast, text)
+        threading.Thread(target=thread, daemon=True).start()
+
+    def saves_export(self, gid: str) -> None:
+        game = self.lib.get(gid)
+        if game is None:
+            return
+        dirs = saves.guess_save_dirs(game, self.cfg)
+        if not dirs:
+            self.toast("Nenhum save encontrado")
+            return
+        dlg = Gtk.FileDialog(title="Exportar saves",
+                             initial_name=f"{game.id}-saves.zip")
+
+        def done(d, res) -> None:
+            try:
+                gfile = d.save_finish(res)
+            except GLib.Error:
+                return
+            if gfile and gfile.get_path():
+                dest, cfg = Path(gfile.get_path()), self.cfg
+                self._saves_run(lambda: saves.export_zip(dirs, dest, cfg.drive_c),
+                                lambda n: f"Saves exportados ({n} arquivos)")
+        dlg.save(self, None, done)
+
+    def saves_import(self, gid: str, folder: bool) -> None:
+        game = self.lib.get(gid)
+        if game is None:
+            return
+        if self.runner.is_running(gid) or game_process_running(game.exe_path, self.cfg):
+            self.toast("Feche o jogo antes de importar")
+            return
+        if self._refuse_if_busy():
+            return
+        dlg = Gtk.FileDialog(title="Importar pasta de saves" if folder else "Importar saves")
+
+        def done(d, res) -> None:
+            try:
+                gfile = (d.select_folder_finish(res) if folder else d.open_finish(res))
+            except GLib.Error:
+                return
+            if gfile and gfile.get_path():
+                if self.runner.is_running(gid) or game_process_running(game.exe_path, self.cfg):
+                    self.toast("Feche o jogo antes de importar")
+                    return
+                src, cfg = Path(gfile.get_path()), self.cfg
+                self._saves_run(
+                    lambda: saves.import_any(src, game, cfg, saves.backup_dir_for(game, cfg)),
+                    lambda r: "Saves importados. Backup do anterior guardado.")
+        if folder:
+            dlg.select_folder(self, None, done)
+        else:
+            dlg.open(self, None, done)
 
     def open_properties(self, game_id: str) -> None:
         game = self.lib.get(game_id)
