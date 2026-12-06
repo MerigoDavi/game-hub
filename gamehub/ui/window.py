@@ -42,6 +42,16 @@ def human_size(n: int) -> str:
     return f"{max(n, 0) // 1000} KB"
 
 
+class _DoneFetch:
+    """A cover that finished before the hub was closed (stands in for ArtFetch)."""
+
+    def __init__(self, dest: Path, result) -> None:
+        self.dest, self.result = Path(dest), result
+
+    def on_done(self, cb) -> None:
+        cb(self.result)
+
+
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app, cfg, lib, bottles):
         super().__init__(application=app, title="Game Hub", default_width=1100, default_height=720)
@@ -258,12 +268,13 @@ class MainWindow(Adw.ApplicationWindow):
         return False
 
     def _on_close_request(self, *_) -> bool:
-        """The queue lives in memory: confirm before closing with work pending."""
+        """Confirm before closing with work pending (the queue itself is saved)."""
         if self._closing_ok or not (len(self.queue) or self._busy):
             return False
         dlg = Adw.AlertDialog(
             heading="Fechar o Game Hub?",
-            body="A instalação em andamento será interrompida e a fila, perdida.")
+            body="A fila continua na próxima vez que você abrir o Game Hub. "
+                 "A instalação em andamento será cancelada.")
         dlg.add_response("cancel", "Continuar aberto")
         dlg.add_response("close", "Fechar mesmo assim")
         dlg.set_response_appearance("close", Adw.ResponseAppearance.DESTRUCTIVE)
@@ -280,6 +291,7 @@ class MainWindow(Adw.ApplicationWindow):
     # ---- install queue ----------------------------------------------------
     def _enqueue(self, src, name: str, fetch: ArtFetch) -> None:
         self.queue.add(src, name, fetch)
+        self._save_queue()
         if self._busy or len(self.queue) > 1:
             self.toast(f"{name} entrou na fila")
         self.refresh()
@@ -299,9 +311,38 @@ class MainWindow(Adw.ApplicationWindow):
             GLib.timeout_add_seconds(5, retry)
             return False
         item = self.queue.pop()
+        self._save_queue()
         plan = plan_install(item.source, item.name, self.cfg, self.lib)
         self._run_install(plan, item.payload, interactive=False)
         return False
+
+    def _save_queue(self) -> None:
+        try:
+            self.queue.save(self.cfg.data_dir / "queue.json")
+        except OSError:
+            pass
+
+    def _restore_queue(self) -> None:
+        """Bring back the games that were waiting when the hub was closed."""
+        if len(self.queue):
+            return
+        for msg in self.queue.load(self.cfg.data_dir / "queue.json"):
+            self.toast(msg)
+        for item in self.queue:
+            item.payload = self._rebuild_fetch(item)
+        self._save_queue()
+        if len(self.queue):
+            self.toast(f"Continuando a fila: {len(self.queue)} jogos")
+            self.refresh()
+            self._kick_queue()
+
+    def _rebuild_fetch(self, item):
+        """A finished cover is reused; otherwise the art is fetched again."""
+        if item.cover:
+            from gamehub.core.library import Art
+            return _DoneFetch(Path(item.cover).parent, (None, None, Art(cover=item.cover)))
+        return ArtFetch(item.source.suggested_name,
+                        self.cfg.art_dir / f".fila-{uuid.uuid4().hex}")
 
     def _kick_queue_quiet(self) -> None:
         """Retry after waiting for a game to close, without repeating the toast."""
@@ -321,6 +362,7 @@ class MainWindow(Adw.ApplicationWindow):
     def cancel_queued(self, key: str) -> None:
         item = self.queue.cancel(key)
         if item is not None:
+            self._save_queue()
             self._discard_art(item.payload)
             self.toast(f"{item.name} saiu da fila")
             self.refresh()
@@ -795,6 +837,7 @@ class MainWindow(Adw.ApplicationWindow):
         if not getattr(self, "_perf_started", False):
             self._perf_started = True
             threading.Thread(target=self._perf_worker, daemon=True).start()
+        self._restore_queue()
         return False
 
     def _perf_worker(self) -> None:

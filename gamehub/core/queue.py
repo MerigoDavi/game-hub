@@ -1,6 +1,8 @@
 """Install queue: games waiting their turn (installs run one at a time in the bottle)."""
 from __future__ import annotations
 
+import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,6 +16,7 @@ class QueuedItem:
     source: Source
     name: str
     payload: object = None  # UI data (the art fetch)
+    cover: str | None = None  # finished cover restored from disk (set by load)
 
 
 class InstallQueue:
@@ -51,3 +54,52 @@ class InstallQueue:
         return [Game(id=i.key, name=i.name, bottle=bottle, program_name=i.name, exe_path="",
                      install_dir="", kind=i.source.kind, status="queued")
                 for i in self._items]
+
+    def save(self, path: Path) -> None:
+        """Write the waiting games atomically (source, name, finished cover if any)."""
+        items = []
+        for i in self._items:
+            res = getattr(i.payload, "result", None)
+            cover = None
+            try:
+                cover = res[2].cover
+            except (TypeError, IndexError, AttributeError):
+                pass
+            items.append({"source": i.source.to_dict(), "name": i.name,
+                          "cover": cover or i.cover})
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps({"items": items}, ensure_ascii=False, indent=2))
+        os.replace(tmp, path)
+
+    def load(self, path: Path) -> list[str]:
+        """Append saved items; return a message for each one skipped."""
+        path = Path(path)
+        if not path.exists():
+            return []
+        try:
+            data = json.loads(path.read_text())
+            raw = data["items"]
+            if not isinstance(raw, list):
+                raise ValueError
+        except (OSError, ValueError, KeyError, TypeError):
+            return ["A fila salva estava ilegível e foi ignorada."]
+        msgs: list[str] = []
+        for entry in raw:
+            try:
+                name = entry["name"]
+                cover = entry.get("cover")
+                if not isinstance(name, str) or not name:
+                    raise ValueError("name")
+                if cover is not None and not isinstance(cover, str):
+                    raise ValueError("cover")
+                src = Source.from_dict(entry["source"])
+            except (ValueError, KeyError, TypeError, AttributeError):
+                msgs.append("Um item da fila estava danificado e foi ignorado.")
+                continue
+            if not Path(src.root).exists():
+                msgs.append(f"{name} saiu da fila: a pasta não existe mais.")
+                continue
+            self.add(src, name).cover = cover if cover and Path(cover).exists() else None
+        return msgs

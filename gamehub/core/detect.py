@@ -24,6 +24,27 @@ class Source:
     exe: Path | None
     suggested_name: str
 
+    def to_dict(self) -> dict:
+        return {"kind": self.kind, "root": str(self.root),
+                "exe": str(self.exe) if self.exe else None,
+                "suggested_name": self.suggested_name}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Source":
+        if not isinstance(d, dict):
+            raise ValueError("source must be an object")
+        kind, root, exe, name = (d.get("kind"), d.get("root"), d.get("exe"),
+                                 d.get("suggested_name"))
+        if kind not in ("installer", "portable"):
+            raise ValueError("bad kind")
+        if not isinstance(root, str) or not root:
+            raise ValueError("bad root")
+        if exe is not None and not isinstance(exe, str):
+            raise ValueError("bad exe")
+        if not isinstance(name, str):
+            raise ValueError("bad name")
+        return cls(kind, Path(root), Path(exe) if exe else None, name)
+
 
 def clean_name(raw: str) -> str:
     s = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", raw)
