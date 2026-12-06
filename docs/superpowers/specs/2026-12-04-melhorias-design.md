@@ -39,3 +39,14 @@ Origem: lista de melhorias aprovada pelo usuário em 2026-12-04 (itens 1–19), 
 17. Aviso de atualização: confere a Release mais nova no GitHub uma vez por dia (desligável).
 18. Repositórios: AUR, Copr e fonte para PPA preparados; publicação depende de contas do dono.
 19. Tradução para inglês (gettext); português continua o padrão.
+
+### Adicionados em 2026-12-05 (pedido do usuário)
+20. Importar save: além do .zip exportado pelo hub, aceitar uma pasta ou arquivos soltos
+    (ex.: save baixado ou vindo de outro PC) e colocá-los na pasta de save do jogo.
+21. Conquistas no estilo Steam: lista por jogo (ícone, nome, descrição, data, % global),
+    progresso no card ("12/40") e aviso na hora em que uma conquista é desbloqueada.
+    Fonte: os arquivos de conquistas que os próprios jogos/emuladores de Steam gravam
+    na garrafa (Goldberg/GSE `achievements.json`, CODEX/RUNE `achievements.ini`);
+    metadados (nome, descrição, ícones) da página pública da Steam pelo appid, com a
+    chave da Steam Web API opcional para o esquema completo. Só leitura: o hub nunca
+    desbloqueia nem altera conquistas.

@@ -260,7 +260,8 @@ offline mode work from both.
 
 **Interfaces:**
 - Produces: `saves.guess_save_dirs(game, cfg) -> list[Path]` (existing dirs only, in order: `game.save_dir`; Unity `LocalLow/<company>/<product>` matching name; `Documents/My Games/<name>`; `AppData/Roaming/<name>`; `AppData/Local/<name>`; `Saved Games/<name>` — under `drive_c/users/*/`; name match normalized); `saves.export_zip(dirs: list[Path], dest: Path, drive_c: Path) -> int` (paths stored relative to `drive_c`; returns file count); `saves.import_zip(src: Path, drive_c: Path, backup_dir: Path) -> Path` (rejects absolute/`..` members → `ValueError`; first zips current contents of the affected dirs into `backup_dir/<ts>.zip`, returns that path); `saves.sync(game, cfg) -> Path | None` (exports to `saves_sync_dir/<game.id>.zip` when configured).
-- UI: card menu "Saves ▸ Exportar… / Importar…" (Gtk.FileDialog); "Nenhum save encontrado" toast when guess is empty; config UI for sync folder lives in the bottle dialog (T6) as a row "Pasta de backup dos saves".
+- Item 20 (added 2026-12-05): `saves.import_any(src: Path, game, cfg, backup_dir: Path) -> tuple[Path, int]` — `src` may be a hub `.zip` (→ `import_zip`), any other `.zip`, a folder, or a single file. Non-hub zip/folder/file: contents are copied into the first `guess_save_dirs` result (or `game.save_dir`); when none exists, raise `ValueError("Não achei a pasta de save deste jogo. Abra o jogo uma vez e salve, depois tente de novo.")`. Same backup-first and zip-slip rules. Returns (backup zip path, files copied). Tests: `test_import_folder_into_unity_dir`, `test_import_single_file`, `test_import_foreign_zip_flattens_top_folder` (a zip whose only top entry is a folder copies that folder's contents), `test_import_without_save_dir_errors`.
+- UI: card menu "Saves ▸ Exportar… / Importar…" (Importar accepts a .zip, a folder or files: Gtk.FileDialog open + select_folder via two menu items \"Importar arquivo…\" / \"Importar pasta…\") (Gtk.FileDialog); "Nenhum save encontrado" toast when guess is empty; config UI for sync folder lives in the bottle dialog (T6) as a row "Pasta de backup dos saves".
 - [ ] **Step 1:** Failing tests: `test_guess_unity_and_my_games`, `test_export_import_roundtrip`, `test_import_rejects_zip_slip`, `test_import_backs_up_current`, `test_sync_only_when_configured`.
 - [ ] **Step 2–4.** **Step 5:** Commit `feat: save backup export/import and sync folder`.
 
@@ -356,3 +357,31 @@ offline mode work from both.
 - Modify: `README.md` (new features, Propriedades, modo sofá, offline, MangoHud, saves, atualizações, desempenho máximo), `packaging/*` deps (`gamemode` recommended: deb `gamemode`, Fedora `gamemode`, Arch `gamemode`, openSUSE `gamemode`), CI.
 - [ ] **Step 1:** Full suite + `packaging` container tests (scratchpad `pkgtest.sh`) on Ubuntu 24.04, Fedora, openSUSE, Arch.
 - [ ] **Step 2:** Commit `docs: v0.2 README`. Tagging `v0.2.0` (which publishes a Release) waits for the user's go-ahead.
+
+### Task 21: Steam-style achievements (item 21) — execute after Task 18, before Task 19
+
+**Files:**
+- Create: `gamehub/core/achievements.py`, `gamehub/core/steamschema.py`, `gamehub/ui/achievements_dialog.py`
+- Modify: `gamehub/config.py` (key `steam_api_key: str | None`), `gamehub/core/session.py` (watch during play), `gamehub/ui/shelf.py` (progress on card, menu "Conquistas"), `gamehub/ui/window.py`, `gamehub/core/library.py` (`Game.achievements_seen: list[str] = []`)
+- Test: `tests/test_achievements.py`, `tests/test_steamschema.py`
+
+**Interfaces:**
+- Consumes: `Game.steam_appid` (exists; set by art fetch), T3 `session.play`, T11 `fmt.when`.
+- Produces:
+  - `achievements.find_appid(game) -> int | None` — `game.steam_appid`, else `steam_appid.txt` in the exe folder or `steam_settings/steam_appid.txt` (first int).
+  - `@dataclass Unlock: api_name: str; unlocked_at: datetime | None`.
+  - `achievements.read_unlocks(game, cfg, appid: int) -> dict[str, Unlock]` — merges every source found under `drive_c` (users = `drive_c/users/*`):
+    - Goldberg/GSE: `users/*/AppData/Roaming/Goldberg SteamEmu Saves/<appid>/achievements.json` and `users/*/AppData/Roaming/GSE Saves/<appid>/achievements.json` — JSON object `{api_name: {"earned": bool, "earned_time": int}}`.
+    - CODEX/RUNE: `users/Public/Documents/Steam/{CODEX,RUNE}/<appid>/achievements.ini` and `users/*/AppData/Roaming/Steam/CODEX/<appid>/achievements.ini` — sections `[API_NAME]` with `Achieved=1` and `UnlockTime=<unix>`; skip `[SteamAchievements]` index section.
+    - Malformed files are skipped silently (log at debug).
+  - `@dataclass AchievementInfo: api_name: str; name: str; description: str; icon: str; icon_gray: str; hidden: bool; percent: float | None`.
+  - `steamschema.fetch(appid: int, *, key: str | None, fetch: Callable[[str], bytes], cache_dir: Path, lang: str = "brazilian") -> list[AchievementInfo]` — cached in `cache_dir/<appid>.json` for 30 days. With key: `https://api.steampowered.com/ISteamUserStats/GetSchemaForGame/v2/?key=<key>&appid=<appid>&l=<lang>`. Without key: parse `https://steamcommunity.com/stats/<appid>/achievements/?l=<lang>` HTML (`div.achieveRow` → `img src`, `h3`, `h5`, `div.achievePercent`), api_name unknown there → match unlocks by normalized display name only when the emulator file gives names, otherwise show unlocks count without metadata. Global percentages always from keyless `https://api.steampowered.com/ISteamUserStats/GetGlobalAchievementPercentagesForApp/v2/?gameid=<appid>`. Icons downloaded lazily into `cache_dir/icons/`. Any network error → return cached or `[]`.
+  - `achievements.summary(infos, unlocks) -> tuple[int, int]` (unlocked, total).
+  - `achievements.new_unlocks(unlocks, seen: list[str]) -> list[str]`.
+  - Session: during `session.play`, a watcher thread polls `read_unlocks` every 5 s; each new api_name → `notify(title="Conquista desbloqueada", body=<name>)` via `notify-send --app-name="Game Hub" -i <icon path>` (injectable), then `Library.update_game` appends to `achievements_seen`. Polling stops when the game exits. No-op when no appid or no source file exists.
+- UI: card shows "12/40 🏆" style subtitle without emoji: a small trophy symbolic icon + "12/40"; card menu "Conquistas" opens `AchievementsDialog` (Adw.Dialog): header with progress bar, list rows with icon (gray when locked), name, description (hidden achievements show "Conquista secreta" until unlocked), unlock date via `fmt.when`, global %; sorted unlocked first (newest first) then by global % descending. Empty state: "Este jogo não grava conquistas que o Game Hub consiga ler."
+- Read-only rule: never write to any achievements file.
+
+- [ ] **Step 1: Failing tests** with fixture files written into `cfg.drive_c`: `test_goldberg_json_parsed`, `test_codex_ini_parsed_skips_index`, `test_sources_merged_latest_time_wins`, `test_malformed_file_skipped`, `test_find_appid_from_file`, `test_new_unlocks`, `test_schema_with_key_parses_api_json` (fake fetch), `test_schema_without_key_parses_community_html` (small literal HTML), `test_schema_cache_used_offline`, `test_global_percent_merged`, `test_session_watcher_notifies_once` (fake clock/poll, two polls, one notify per new unlock).
+- [ ] **Step 2–4:** fail → implement → pass; screenshot of the dialog with fake data.
+- [ ] **Step 5:** Commit `feat: Steam-style achievements`.
