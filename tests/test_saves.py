@@ -623,3 +623,16 @@ def test_file_cannot_take_game_folder_name(cfg, tmp_path):
     z = _hub_zip(tmp_path / "h.zip", ["users/steamuser/AppData/Roaming/Cool Game"])
     with pytest.raises(ValueError):
         saves.import_any(z, mk(cfg), cfg, tmp_path / "bk")
+
+
+def test_prune_scope_skips_dirs_behind_symlink(cfg, tmp_path):
+    u = user(cfg)
+    d = u / "Documents/My Games/Cool Game"
+    d.mkdir(parents=True)
+    host = tmp_path / "host"
+    (host / "deep").mkdir(parents=True)
+    victim = put(host / "deep/d.txt", "keep")
+    os.symlink(host, d / "lnk")
+    marker = {"dirs": ["users/steamuser/Documents/My Games/Cool Game/lnk/deep"]}
+    assert saves._prune_scope(marker, cfg.drive_c, [d]) == []
+    assert victim.exists()

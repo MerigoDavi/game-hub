@@ -409,9 +409,24 @@ def _prune_scope(marker: dict, drive_c: Path, allowed: list[Path]) -> list[Path]
         except ValueError:
             continue
         d = _case_path(drive_c, parts)
-        if any(_inside(d, a) for a in allowed):
+        if any(_inside(d, a) and _no_link_between(a, d) for a in allowed):
             out.append(d)
     return out
+
+
+def _no_link_between(base: Path, d: Path) -> bool:
+    """True if no path part from base down to d is a symlink and d resolves inside base."""
+    try:
+        rel = _lex(d).relative_to(_lex(base))
+        d.resolve().relative_to(base.resolve())
+    except ValueError:
+        return False
+    cur = _lex(base)
+    for part in rel.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            return False
+    return True
 
 
 def _import_hub(src: Path, drive_c: Path, backup_dir: Path, allowed: list[Path],
