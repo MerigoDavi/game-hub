@@ -55,6 +55,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.queue = InstallQueue()
         self._queue_wait = False  # queue paused until a running game closes
         self._busy_label = ""
+        self._bottle_busy = False  # the bottle dialog owns _busy right now
         self._closing_ok = False
         self.connect("close-request", self._on_close_request)
         self.runner = GameRunner(lib, bottles, self.refresh, self.toast, self._mutate,
@@ -616,13 +617,21 @@ class MainWindow(Adw.ApplicationWindow):
         label = dict(self.shelf.monitors).get(number, "monitor automático")
         self.toast(f"{game.name} vai abrir em: {label}")
 
-    def _bottle_task(self, label: str | None) -> None:
-        """A bottle change is running (label) or finished (None): block games meanwhile."""
+    def _bottle_task(self, label: str | None) -> bool:
+        """label: try to start a bottle task (False if another operation owns the window);
+        None: the dialog's task ended. Only the task that set busy may clear it."""
         if label is None:
-            self._flush()
-        else:
-            self._busy, self._busy_label = True, label
-            self.refresh()
+            if self._bottle_busy:
+                self._bottle_busy = False
+                self._flush()
+                GLib.idle_add(self._kick_queue)  # queued installs waited for us
+            return True
+        if self._busy:
+            self.toast("Aguarde a operação atual terminar")
+            return False
+        self._busy, self._busy_label, self._bottle_busy = True, label, True
+        self.refresh()
+        return True
 
     def open_bottle_prefs(self) -> None:
         if self._busy or self.runner.running:

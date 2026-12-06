@@ -18,7 +18,7 @@ class BottleDialog(Adw.PreferencesDialog):
     """Wine version and common dependencies of the bottle (shared by all games)."""
 
     def __init__(self, bottles: Bottles, toast: Callable[[str], None],
-                 on_busy: Callable[[str | None], None] = lambda _l: None):
+                 on_busy: Callable[[str | None], bool] = lambda _l: True):
         super().__init__(title="Preferências da garrafa", content_width=520, content_height=640)
         self._bottles = bottles
         self._toast = toast
@@ -116,8 +116,10 @@ class BottleDialog(Adw.PreferencesDialog):
         self._reverting = False
 
     def _switch(self, name: str) -> None:
+        if not self._on_busy("Trocando a versão do Wine… aguarde"):
+            self._revert()
+            return
         self._combo.set_sensitive(False)
-        self._on_busy("Trocando a versão do Wine… aguarde")
 
         def work() -> None:
             try:
@@ -153,8 +155,9 @@ class BottleDialog(Adw.PreferencesDialog):
     def _install(self, dep: str) -> None:
         if self._busy_dep:
             return
+        if not self._on_busy("Instalando dependência… aguarde"):
+            return
         self._busy_dep = dep
-        self._on_busy("Instalando dependência… aguarde")
         done = set(self._bottles.installed_dependencies())
         for other in self._rows:
             self._show_state(other, other in done, busy=other == dep)
