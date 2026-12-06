@@ -16,8 +16,8 @@ from gamehub.core import desktop, perf
 from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.gamesettings import program_options
-from gamehub.core.install import (InstallCancelled, InstallFailed, finish_install, plan_install, retry_plan,
-                                  run_install)
+from gamehub.core.install import (InstallCancelled, InstallFailed, finish_install,
+                                  plan_install, retry_plan, run_install)
 from gamehub.core.library import Game, Library
 from gamehub.core.queue import InstallQueue
 from gamehub.core.running import windows_program_running
@@ -386,7 +386,11 @@ class MainWindow(Adw.ApplicationWindow):
         dlg.set_close_response("keep")
 
         def on_response(_d, resp) -> None:
-            if resp == "cancel":
+            if resp != "cancel":
+                return
+            if self._cancels.get(gid) is not cancel:
+                self.toast("A instalação já terminou")
+            else:
                 cancel.set()
                 self.shelf.set_progress(gid, "Cancelando…")
         dlg.connect("response", on_response)

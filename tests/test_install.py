@@ -590,29 +590,66 @@ def _hash_tree(root: Path) -> dict[str, str]:
             for p in sorted(root.rglob("*")) if p.is_file()}
 
 
-def test_cancel_during_copy_cleans_up(cfg, lib, tmp_path):
+class SlowCp:
+    """Stands in for a long `cp`: leaves a partial destination, runs until killed."""
+    made: list = []
+
+    def __init__(self, argv, **kw):
+        self.args = argv
+        self.killed = threading.Event()
+        Path(argv[-1]).mkdir(parents=True, exist_ok=True)
+        (Path(argv[-1]) / "half").write_bytes(b"h")
+        SlowCp.made.append(self)
+
+    def wait(self, timeout=None):
+        if self.killed.wait(timeout if timeout is not None else 10):
+            return -9
+        raise subprocess.TimeoutExpired(self.args, timeout)
+
+    def poll(self):
+        return -9 if self.killed.is_set() else None
+
+    def kill(self):
+        self.killed.set()
+
+
+@pytest.fixture
+def slow_cp(monkeypatch):
+    SlowCp.made = []
+    monkeypatch.setattr(inst.subprocess, "Popen", SlowCp)
+    return SlowCp
+
+
+def test_cancel_during_copy_cleans_up(cfg, lib, tmp_path, slow_cp):
     root = tmp_path / "games" / "Obra"
     mkfile(root / "Obra.exe", b"g" * 100)
     src = Source("portable", root, root / "Obra.exe", "Obra")
     cancel = threading.Event()
+    b = HangBottles(cfg)
     plan = plan_install(src, "Obra", cfg, lib)
+    threading.Timer(0.3, cancel.set).start()
     with pytest.raises(inst.InstallCancelled):
-        run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
-                    progress=lambda m, n: cancel.set(), cancel=cancel)
+        run_install(plan, cfg=cfg, lib=lib, bottles=b,
+                    progress=lambda m, n: None, cancel=cancel)
+    assert slow_cp.made and slow_cp.made[0].killed.is_set()
     assert lib.get(plan.game_id) is None
     assert not plan.target_dir.exists()
+    assert b.stopped == 0  # no installer ran: a game opened meanwhile must survive
     assert (root / "Obra.exe").read_bytes() == b"g" * 100
 
 
-def test_cancel_during_staging_removes_staged_copy(cfg, lib, tmp_path):
+def test_cancel_during_staging_removes_staged_copy(cfg, lib, tmp_path, slow_cp):
     cancel = threading.Event()
-    cancel.set()
+    b = HangBottles(cfg)
     plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    threading.Timer(0.3, cancel.set).start()
     with pytest.raises(inst.InstallCancelled):
-        run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
+        run_install(plan, cfg=cfg, lib=lib, bottles=b,
                     progress=lambda m, n: None, cancel=cancel)
+    assert slow_cp.made and slow_cp.made[0].killed.is_set()
     assert lib.get(plan.game_id) is None
-    assert not cfg.installers_dir.exists() or not any(cfg.installers_dir.iterdir())
+    assert not any(cfg.installers_dir.iterdir())
+    assert b.stopped == 0 and not b.runs
 
 
 def test_cancel_during_installer_stops_bottle(cfg, lib, tmp_path):

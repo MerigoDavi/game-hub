@@ -358,7 +358,7 @@ def run_install(
             return picked
         return finish_install(plan, picked, cfg=cfg, lib=lib, bottles=bottles)
     except InstallCancelled:
-        _undo_install(plan, game, cfg=cfg, lib=lib, bottles=bottles)
+        _undo_install(plan, game, cfg=cfg, lib=lib)
         raise
     except Exception as e:
         game.status = "failed"
@@ -370,13 +370,10 @@ def run_install(
 
 
 def _undo_install(
-    plan: InstallPlan, game: Game, *, cfg: Config, lib: Library, bottles: Bottles
+    plan: InstallPlan, game: Game, *, cfg: Config, lib: Library
 ) -> None:
-    """Remove everything a cancelled install made. The user's own files are never touched."""
-    try:
-        bottles.stop()
-    except Exception:
-        pass
+    """Remove everything a cancelled install made. The user's own files are never touched.
+    The bottle is not stopped here: only the installer-wait path started a process."""
     staged = {Path(p) for p in (game.staged_installer, plan.staged) if p}
     for path in (*staged, plan.target_dir):
         try:
@@ -384,8 +381,11 @@ def _undo_install(
                 safe_rmtree(path, cfg, staged=staged)
         except Exception as e:
             log.warning("Não deu para limpar %s: %s", path, e)
-    lib.remove(game.id)
-    lib.save()
+    try:
+        lib.remove(game.id)
+        lib.save()
+    except Exception as e:
+        log.warning("Não deu para tirar %s da biblioteca: %s", game.id, e)
 
 
 def finish_install(
