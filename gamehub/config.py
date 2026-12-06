@@ -43,24 +43,37 @@ def _opt_path(value) -> Path | None:
 
 
 def save_overrides(config_file: Path, **changes) -> None:
-    """Update keys in config.json atomically, keeping every other key. None removes a key."""
+    """Update keys in config.json atomically, keeping every other key. None removes a key.
+
+    Raises ValueError (and writes nothing) when an existing file can't be read or parsed."""
     import os
-    try:
-        data = json.loads(Path(config_file).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = {}
-    if not isinstance(data, dict):
-        data = {}
+    import tempfile
+    config_file = Path(config_file)
+    data: dict = {}
+    if config_file.exists():
+        try:
+            data = json.loads(config_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ValueError("config.json ilegível") from exc
+        if not isinstance(data, dict):
+            raise ValueError("config.json inválido")
     for key, value in changes.items():
         if value is None:
             data.pop(key, None)
         else:
-            data[key] = str(value)
-    config_file = Path(config_file)
+            data[key] = str(value) if isinstance(value, Path) else value
     config_file.parent.mkdir(parents=True, exist_ok=True)
-    tmp = config_file.with_name(config_file.name + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    os.replace(tmp, config_file)
+    fd, tmp = tempfile.mkstemp(prefix=config_file.name + ".", suffix=".tmp",
+                               dir=config_file.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, config_file)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def load_config(home: Path | None = None, errors: list[str] | None = None) -> Config:

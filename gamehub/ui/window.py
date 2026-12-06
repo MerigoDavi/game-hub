@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import logging
 from datetime import datetime
 import shutil
 import threading
@@ -14,6 +15,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
+from gamehub.core.saves import SaveImportError
 from gamehub.core import desktop, diagnose, filtering, fmt, perf, saves
 from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
@@ -36,6 +38,8 @@ from gamehub.ui.runner import GameRunner
 from gamehub.ui.shelf import Shelf
 from gamehub.ui.uninstall_dialog import UninstallDialog
 
+log = logging.getLogger(__name__)
+
 IMAGE_EXTS = ("png", "jpg", "jpeg", "webp")
 
 
@@ -54,6 +58,7 @@ class MainWindow(Adw.ApplicationWindow):
         super().__init__(application=app, title="Game Hub", default_width=1100, default_height=720)
         self.add_css_class("gamehub")
         self.cfg, self.lib, self.bottles = cfg, lib, bottles
+        self._saves_busy: set[str] = set()
         self.selected: str | None = None
         self._busy = False  # a worker owns the library file (private copy) right now
         self._deferred: list = []
@@ -154,6 +159,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("saves-export", lambda _w, gid: self.saves_export(gid))
         self.shelf.connect("saves-import-file", lambda _w, gid: self.saves_import(gid, False))
         self.shelf.connect("saves-import-folder", lambda _w, gid: self.saves_import(gid, True))
+        self.shelf.connect("saves-restore", lambda _w, gid: self.saves_restore(gid))
         self.shelf.connect("toggle-favorite", lambda _w, gid: self.toggle_favorite(gid))
         self.shelf.connect("set-category", lambda _w, gid, c: self.set_category(gid, c))
         self.shelf.connect("cancel-queued", lambda _w, key: self.cancel_queued(key))
@@ -781,21 +787,35 @@ class MainWindow(Adw.ApplicationWindow):
     def _set_sync_dir(self, path: Path | None) -> None:
         try:
             save_overrides(self.cfg.config_file, saves_sync_dir=path)
-        except OSError:
+        except (OSError, ValueError):
             self.toast("Não deu para guardar a pasta de backup")
             return
         self.cfg = dataclasses.replace(self.cfg, saves_sync_dir=path)
         self.bottles.cfg = self.cfg
 
     # ---- save backups ---------------------------------------------------
-    def _saves_run(self, work, ok_text) -> None:
+    def _saves_run(self, work, ok_text, gid: str | None = None) -> None:
+        if gid is not None:
+            self._saves_busy.add(gid)
+
         def thread() -> None:
             try:
                 text = ok_text(work())
-            except (ValueError, OSError, zipfile.BadZipFile) as exc:
+            except SaveImportError as exc:
+                log.exception("save import failed after backup")
+                text = str(exc)
+            except (ValueError, zipfile.BadZipFile) as exc:
                 text = str(exc) or "Não deu certo"
-            GLib.idle_add(self.toast, text)
+            except Exception:
+                log.exception("save operation failed")
+                text = "Não deu certo. Seus saves não foram apagados."
+            GLib.idle_add(self._saves_done, gid, text)
         threading.Thread(target=thread, daemon=True).start()
+
+    def _saves_done(self, gid: str | None, text: str) -> bool:
+        self._saves_busy.discard(gid)
+        self.toast(text)
+        return False
 
     def saves_export(self, gid: str) -> None:
         game = self.lib.get(gid)
@@ -815,38 +835,70 @@ class MainWindow(Adw.ApplicationWindow):
                 return
             if gfile and gfile.get_path():
                 dest, cfg = Path(gfile.get_path()), self.cfg
-                self._saves_run(lambda: saves.export_zip(dirs, dest, cfg.drive_c),
+                self._saves_run(lambda: saves.export_zip(dirs, dest, cfg.drive_c, game),
                                 lambda n: f"Saves exportados ({n} arquivos)")
         dlg.save(self, None, done)
 
-    def saves_import(self, gid: str, folder: bool) -> None:
-        game = self.lib.get(gid)
-        if game is None:
-            return
+    def _import_blocked(self, gid: str, game) -> bool:
+        if gid in self._saves_busy:
+            self.toast("Aguarde a importação terminar")
+            return True
         if self.runner.is_running(gid) or game_process_running(game.exe_path, self.cfg):
             self.toast("Feche o jogo antes de importar")
+            return True
+        return self._refuse_if_busy()
+
+    def _start_import(self, gid: str, game, src) -> None:
+        if self._import_blocked(gid, game):
             return
-        if self._refuse_if_busy():
+        cfg = self.cfg
+        self._saves_run(
+            lambda: saves.import_any(src, game, cfg, saves.backup_dir_for(game, cfg)),
+            lambda r: "Saves importados. Backup do anterior guardado.", gid)
+
+    def saves_import(self, gid: str, folder: bool) -> None:
+        game = self.lib.get(gid)
+        if game is None or self._import_blocked(gid, game):
             return
         dlg = Gtk.FileDialog(title="Importar pasta de saves" if folder else "Importar saves")
 
         def done(d, res) -> None:
             try:
-                gfile = (d.select_folder_finish(res) if folder else d.open_finish(res))
+                if folder:
+                    gfile = d.select_folder_finish(res)
+                    paths = [gfile.get_path()] if gfile else []
+                else:
+                    files = d.open_multiple_finish(res)
+                    paths = [files.get_item(i).get_path() for i in range(files.get_n_items())]
             except GLib.Error:
                 return
-            if gfile and gfile.get_path():
-                if self.runner.is_running(gid) or game_process_running(game.exe_path, self.cfg):
-                    self.toast("Feche o jogo antes de importar")
-                    return
-                src, cfg = Path(gfile.get_path()), self.cfg
-                self._saves_run(
-                    lambda: saves.import_any(src, game, cfg, saves.backup_dir_for(game, cfg)),
-                    lambda r: "Saves importados. Backup do anterior guardado.")
+            paths = [Path(p) for p in paths if p]
+            if paths:
+                self._start_import(gid, game, paths[0] if folder or len(paths) == 1 else paths)
         if folder:
             dlg.select_folder(self, None, done)
         else:
-            dlg.open(self, None, done)
+            dlg.open_multiple(self, None, done)
+
+    def saves_restore(self, gid: str) -> None:
+        game = self.lib.get(gid)
+        if game is None or self._import_blocked(gid, game):
+            return
+        latest = saves.latest_backup(game, self.cfg)
+        if latest is None:
+            self.toast("Ainda não há backup deste jogo")
+            return
+        alert = Adw.AlertDialog(
+            heading="Restaurar o último backup?",
+            body="Os saves atuais voltam para o estado do backup. "
+                 "Antes disso, o estado atual também é guardado em backup.")
+        alert.add_response("cancel", "Cancelar")
+        alert.add_response("restore", "Restaurar")
+        alert.set_default_response("cancel")
+        alert.set_close_response("cancel")
+        alert.connect("response", lambda _a, r: self._start_import(gid, game, latest)
+                      if r == "restore" else None)
+        alert.present(self)
 
     def open_properties(self, game_id: str) -> None:
         game = self.lib.get(game_id)
@@ -960,7 +1012,9 @@ class MainWindow(Adw.ApplicationWindow):
 
     def play(self, game_id: str) -> None:
         game = self.lib.get(game_id)
-        if game and self._busy:
+        if game and game_id in self._saves_busy:
+            self.toast("Aguarde a importação terminar")
+        elif game and self._busy:
             self.toast("Aguarde a operação atual terminar para jogar")
         elif game:
             self.runner.play(game)

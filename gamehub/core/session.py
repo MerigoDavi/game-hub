@@ -43,8 +43,9 @@ def play(game: Game, *, cfg: Config, bottles: Bottles,
         Library(cfg.library_file).add_playtime(game.id, seconds, now())
     except (ValueError, TypeError, AttributeError, OSError):
         pass  # corrupt/unwritable library: the game still ran, skip recording
-    try:
-        saves.sync(game, cfg)
-    except Exception:
-        pass  # a backup problem must never break the launch path
+    if seconds >= QUICK_EXIT_SECONDS:  # a crash-on-start must not rotate good backups out
+        try:
+            saves.sync(game, cfg)
+        except Exception:
+            pass  # a backup problem must never break the launch path
     return SessionResult(seconds, returncode or 0, seconds < QUICK_EXIT_SECONDS)

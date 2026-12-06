@@ -34,6 +34,7 @@ class Shelf(Gtk.ScrolledWindow):
         "saves-export": SIG,
         "saves-import-file": SIG,
         "saves-import-folder": SIG,
+        "saves-restore": SIG,
     }
 
     def __init__(self):
@@ -168,7 +169,8 @@ class Shelf(Gtk.ScrolledWindow):
                                ("diagnose", "diagnose"),
                                ("saves-export", "saves-export"),
                                ("saves-import-file", "saves-import-file"),
-                               ("saves-import-folder", "saves-import-folder")):
+                               ("saves-import-folder", "saves-import-folder"),
+                               ("saves-restore", "saves-restore")):
             act = Gio.SimpleAction.new(action, None)
             act.connect("activate", lambda *_a, s=signal: self.emit(s, game.id))
             group.add_action(act)
@@ -206,6 +208,7 @@ class Shelf(Gtk.ScrolledWindow):
         saves.append("Exportar…", "card.saves-export")
         saves.append("Importar arquivo…", "card.saves-import-file")
         saves.append("Importar pasta…", "card.saves-import-folder")
+        saves.append("Restaurar último backup", "card.saves-restore")
         menu.append_submenu("Saves", saves)
         menu.append("Propriedades", "card.properties")
         menu.append("Diagnóstico", "card.diagnose")
