@@ -693,3 +693,15 @@ def test_cancel_after_finish_is_ignored(cfg, lib, tmp_path):
     cancel.set()
     assert lib.get(plan.game_id).status == "ok" and game.status == "ok"
     assert plan.target_dir.exists()
+
+
+def test_game_root_deep_exe(cfg):
+    games = cfg.drive_c / "Games"
+    exe = games / "Hollow" / "Hollow" / "Binaries" / "Win64" / "Hollow-Win64-Shipping.exe"
+    assert inst.game_root(exe, games) == games / "Hollow"
+
+
+def test_game_root_outside_games_dir(cfg):
+    games = cfg.drive_c / "Games"
+    exe = cfg.drive_c / "Program Files" / "X" / "X.exe"
+    assert inst.game_root(exe, games) == exe.parent

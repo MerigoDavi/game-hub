@@ -388,6 +388,16 @@ def _undo_install(
         log.warning("Não deu para tirar %s da biblioteca: %s", game.id, e)
 
 
+def game_root(exe: Path, games_dir: Path) -> Path:
+    """First-level folder under games_dir that holds exe; exe.parent when exe is elsewhere."""
+    exe, games_dir = Path(exe), Path(games_dir)
+    if exe.is_relative_to(games_dir):
+        parts = exe.relative_to(games_dir).parts
+        if len(parts) > 1:
+            return games_dir / parts[0]
+    return exe.parent
+
+
 def finish_install(
     plan: InstallPlan, exe: Path, *, cfg: Config, lib: Library, bottles: Bottles
 ) -> Game:
@@ -409,7 +419,9 @@ def _finish_install(
 ) -> Game:
     game = lib.get(plan.game_id)
     exe = Path(exe)
-    install_dir = plan.target_dir if exe.is_relative_to(plan.target_dir) else exe.parent
+    install_dir = game_root(exe, cfg.drive_c / "Games")
+    if install_dir == cfg.drive_c / "Games":
+        raise InstallFailed("Esse executável está solto na pasta de jogos")
     other = lib.overlapping(game.id, install_dir, LIVE)
     if other is not None:
         raise InstallFailed(f"Esse executável fica na pasta de outro jogo ({other.name})")

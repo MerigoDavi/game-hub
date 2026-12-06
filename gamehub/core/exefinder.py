@@ -6,7 +6,7 @@ import difflib
 import fnmatch
 from pathlib import Path
 
-MAX_DEPTH = 4
+MAX_DEPTH = 5
 MAX_TIED = 4
 TIE_MARGIN = 2.0
 
@@ -19,6 +19,15 @@ IGNORED = [
     "dxsetup*",
     "*crash*",
 ]
+
+
+def _is_unreal_shipping(path: Path) -> bool:
+    name = path.name.lower()
+    return (
+        name.endswith(("-win64-shipping.exe", "-win32-shipping.exe"))
+        and path.parent.name.lower() in ("win64", "win32")
+        and path.parent.parent.name.lower() == "binaries"
+    )
 
 
 def _normalize(text: str) -> str:
@@ -58,6 +67,10 @@ def rank_exes(folder: Path, game_name: str) -> list[tuple[Path, float]]:
         stem = path.stem
         if (path.parent / f"{stem}_Data").is_dir():
             score += 5
+        if _is_unreal_shipping(path):
+            score += 5
+        elif path.parent == folder and (folder / "Engine").is_dir():
+            score += 7  # Unreal launcher stub next to Engine/: it wins over the shipping exe
         ratio = difflib.SequenceMatcher(None, _normalize(stem), game).ratio()
         score += ratio * 4
         if sizes[path] == largest:

@@ -48,8 +48,8 @@ def test_single_candidate_returns_path(tmp_path):
 
 def test_depth_limit(tmp_path):
     folder = tmp_path / "Deep"
-    too_deep = _touch(folder / "a" / "b" / "c" / "d" / "e" / "Deep.exe", 5000)
-    ok = _touch(folder / "a" / "b" / "c" / "d" / "Deep.exe", 10)
+    too_deep = _touch(folder / "a" / "b" / "c" / "d" / "e" / "f" / "Deep.exe", 5000)
+    ok = _touch(folder / "a" / "b" / "c" / "d" / "e" / "Deep.exe", 10)
 
     paths = [p for p, _ in rank_exes(folder, "Deep")]
     assert ok in paths
@@ -64,3 +64,22 @@ def test_ignore_globs_case_insensitive(tmp_path):
     _touch(folder / "Game.exe")
 
     assert [p for p, _ in rank_exes(folder, "Game")] == [folder / "Game.exe"]
+
+
+def test_unreal_prefers_root_stub(tmp_path):
+    folder = tmp_path / "Hollow"
+    _touch(folder / "Hollow.exe", 200)
+    (folder / "Engine").mkdir()
+    _touch(folder / "Hollow" / "Binaries" / "Win64" / "Hollow-Win64-Shipping.exe", 90000)
+
+    assert pick_exe(folder, "Hollow") == folder / "Hollow.exe"
+
+
+def test_unreal_without_stub_picks_shipping(tmp_path):
+    folder = tmp_path / "Hollow"
+    _touch(folder / "Hollow" / "Binaries" / "Win64" / "Hollow-Win64-Shipping.exe", 90000)
+    _touch(folder / "Tools" / "a" / "b" / "helper.exe", 100)
+
+    assert pick_exe(folder, "Hollow") == (
+        folder / "Hollow" / "Binaries" / "Win64" / "Hollow-Win64-Shipping.exe"
+    )
