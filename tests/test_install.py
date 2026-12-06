@@ -302,15 +302,11 @@ def test_import_skips_existing_program(cfg, lib):
 
 
 def test_stage_failure_cleans_partial_copy(cfg, lib, tmp_path, monkeypatch):
-    real_run = subprocess.run
+    def bad_cp(src, dst, cancel=None):
+        Path(dst).mkdir(parents=True, exist_ok=True)
+        raise subprocess.CalledProcessError(1, ["cp"])
 
-    def bad_run(argv, **kw):
-        if argv and argv[0] == "cp":
-            Path(argv[-1]).mkdir(parents=True, exist_ok=True)
-            raise subprocess.CalledProcessError(1, argv)
-        return real_run(argv, **kw)
-
-    monkeypatch.setattr(inst.subprocess, "run", bad_run)
+    monkeypatch.setattr(inst, "_cp", bad_cp)
     plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
     with pytest.raises(InstallFailed):
         run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
@@ -585,3 +581,78 @@ def test_finish_ignores_overlap_with_failed_entries(cfg, lib, tmp_path):
                  status="installing"))
     game = finish_install(plan, exe, cfg=cfg, lib=lib, bottles=FakeBottles(cfg))
     assert game.status == "ok"
+
+
+# ---- cancel -----------------------------------------------------------------
+def _hash_tree(root: Path) -> dict[str, str]:
+    import hashlib
+    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def test_cancel_during_copy_cleans_up(cfg, lib, tmp_path):
+    root = tmp_path / "games" / "Obra"
+    mkfile(root / "Obra.exe", b"g" * 100)
+    src = Source("portable", root, root / "Obra.exe", "Obra")
+    cancel = threading.Event()
+    plan = plan_install(src, "Obra", cfg, lib)
+    with pytest.raises(inst.InstallCancelled):
+        run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
+                    progress=lambda m, n: cancel.set(), cancel=cancel)
+    assert lib.get(plan.game_id) is None
+    assert not plan.target_dir.exists()
+    assert (root / "Obra.exe").read_bytes() == b"g" * 100
+
+
+def test_cancel_during_staging_removes_staged_copy(cfg, lib, tmp_path):
+    cancel = threading.Event()
+    cancel.set()
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    with pytest.raises(inst.InstallCancelled):
+        run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
+                    progress=lambda m, n: None, cancel=cancel)
+    assert lib.get(plan.game_id) is None
+    assert not cfg.installers_dir.exists() or not any(cfg.installers_dir.iterdir())
+
+
+def test_cancel_during_installer_stops_bottle(cfg, lib, tmp_path):
+    cancel = threading.Event()
+
+    def on_run(exe, args):
+        mkfile(cfg.drive_c / "Games" / "Obra Dinn" / "half.dat")
+        threading.Timer(0.1, cancel.set).start()
+    b = HangBottles(cfg, on_run)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    with pytest.raises(inst.InstallCancelled):
+        run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None,
+                    cancel=cancel)
+    assert b.proc.terminated and b.stopped >= 1
+    assert lib.get(plan.game_id) is None
+    assert not plan.target_dir.exists()
+    assert not any(cfg.installers_dir.iterdir())
+
+
+def test_cancel_never_touches_source(cfg, lib, tmp_path):
+    src = installer_src(tmp_path)
+    mkfile(src.root / "data.bin", b"d" * 30)
+    before = _hash_tree(src.root)
+    cancel = threading.Event()
+    b = HangBottles(cfg, lambda e, a: threading.Timer(0.05, cancel.set).start())
+    plan = plan_install(src, "Obra Dinn", cfg, lib)
+    with pytest.raises(inst.InstallCancelled):
+        run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None,
+                    cancel=cancel)
+    assert _hash_tree(src.root) == before
+
+
+def test_cancel_after_finish_is_ignored(cfg, lib, tmp_path):
+    root = tmp_path / "games" / "Obra"
+    mkfile(root / "Obra.exe", b"g" * 100)
+    src = Source("portable", root, root / "Obra.exe", "Obra")
+    cancel = threading.Event()
+    plan = plan_install(src, "Obra", cfg, lib)
+    game = run_install(plan, cfg=cfg, lib=lib, bottles=FakeBottles(cfg),
+                       progress=lambda m, n: None, cancel=cancel)
+    cancel.set()
+    assert lib.get(plan.game_id).status == "ok" and game.status == "ok"
+    assert plan.target_dir.exists()

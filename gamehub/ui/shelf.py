@@ -24,6 +24,7 @@ class Shelf(Gtk.ScrolledWindow):
         "force-play": SIG,
         "properties": SIG,
         "cancel-queued": SIG,
+        "cancel-install": SIG,
     }
 
     def __init__(self):
@@ -190,6 +191,9 @@ class Shelf(Gtk.ScrolledWindow):
                               css_classes=["caption"])
             self._progress_labels[game.id] = label
             inner.append(label)
+            btn = Gtk.Button(label="Cancelar", css_classes=["pill"])
+            btn.connect("clicked", lambda *_: self.emit("cancel-install", game.id))
+            inner.append(btn)
         else:
             inner.append(Gtk.Label(label="Falhou", css_classes=["caption-heading"]))
             btn = Gtk.Button(label="Remover", css_classes=["pill"])

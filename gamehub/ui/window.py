@@ -16,7 +16,7 @@ from gamehub.core import desktop, perf
 from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.gamesettings import program_options
-from gamehub.core.install import (InstallFailed, finish_install, plan_install, retry_plan,
+from gamehub.core.install import (InstallCancelled, InstallFailed, finish_install, plan_install, retry_plan,
                                   run_install)
 from gamehub.core.library import Game, Library
 from gamehub.core.queue import InstallQueue
@@ -60,6 +60,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.selected: str | None = None
         self._busy = False  # a worker owns the library file (private copy) right now
         self._deferred: list = []
+        self._cancels: dict[str, threading.Event] = {}  # game id -> cancel flag of its install
         self._add_open = False
         self._pending_paths: list[Path] = []  # picked/dropped, waiting for their add dialog
         self.queue = InstallQueue()
@@ -107,6 +108,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("force-play", lambda _w, gid: self.force_play(gid))
         self.shelf.connect("properties", lambda _w, gid: self.open_properties(gid))
         self.shelf.connect("cancel-queued", lambda _w, key: self.cancel_queued(key))
+        self.shelf.connect("cancel-install", lambda _w, gid: self._confirm_cancel_install(gid))
         self.hero.connect("force-requested", lambda _w, gid: self.force_play(gid))
         self.shelf.monitors = self._monitor_choices()
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -370,6 +372,33 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast(f"{item.name} saiu da fila")
             self.refresh()
 
+    def _confirm_cancel_install(self, gid: str) -> None:
+        cancel = self._cancels.get(gid)
+        game = self.lib.get(gid)
+        if cancel is None or game is None:
+            return
+        dlg = Adw.AlertDialog(
+            heading=f"Cancelar a instalação de {game.name}?",
+            body="O que já foi copiado será apagado. Seus arquivos originais ficam como estão.")
+        dlg.add_response("keep", "Continuar instalando")
+        dlg.add_response("cancel", "Cancelar instalação")
+        dlg.set_response_appearance("cancel", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.set_close_response("keep")
+
+        def on_response(_d, resp) -> None:
+            if resp == "cancel":
+                cancel.set()
+                self.shelf.set_progress(gid, "Cancelando…")
+        dlg.connect("response", on_response)
+        dlg.present(self)
+
+    def _install_cancelled(self, plan, fetch) -> bool:
+        self._cancels.pop(plan.game_id, None)
+        self._reload_and_flush()
+        self._discard_art(fetch)
+        self.toast(f"Instalação de {plan.name} cancelada")
+        return False
+
     def _discard_art(self, fetch: ArtFetch) -> None:
         def clean(_res) -> None:
             try:
@@ -392,6 +421,9 @@ class MainWindow(Adw.ApplicationWindow):
                               status="installing"))
         self.refresh()
 
+        cancel = threading.Event()
+        self._cancels[plan.game_id] = cancel
+
         def progress(text, size):
             GLib.idle_add(self._set_progress, plan.game_id, text, size)
 
@@ -401,8 +433,10 @@ class MainWindow(Adw.ApplicationWindow):
             try:
                 private.load()
                 result = run_install(plan, cfg=self.cfg, lib=private, bottles=self.bottles,
-                                     progress=progress, interactive=interactive)
+                                     progress=progress, interactive=interactive, cancel=cancel)
                 GLib.idle_add(self._install_result, plan, fetch, result, interactive)
+            except InstallCancelled:
+                GLib.idle_add(self._install_cancelled, plan, fetch)
             except Exception as exc:
                 g = private.get(plan.game_id)
                 staged = g.staged_installer if g else None
@@ -410,6 +444,7 @@ class MainWindow(Adw.ApplicationWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def _install_result(self, plan, fetch, result, interactive) -> bool:
+        self._cancels.pop(plan.game_id, None)
         if isinstance(result, list):
             self._ask_exe(plan, fetch, result)
         else:
@@ -422,6 +457,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.toast(f"{game.name} instalado")
 
     def _install_error(self, plan, fetch, exc, staged, interactive) -> bool:
+        self._cancels.pop(plan.game_id, None)
         if (isinstance(exc, InstallFailed) and not interactive
                 and plan.source.kind == "installer"):
             self._ask_interactive(plan, fetch, staged)

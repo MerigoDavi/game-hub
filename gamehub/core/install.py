@@ -42,6 +42,15 @@ class InstallFailed(Exception):
     pass
 
 
+class InstallCancelled(Exception):
+    """The user cancelled the install; everything it made is already cleaned up."""
+
+
+def _check_cancel(cancel: threading.Event | None) -> None:
+    if cancel is not None and cancel.is_set():
+        raise InstallCancelled()
+
+
 @dataclass
 class InstallPlan:
     source: Source
@@ -68,8 +77,26 @@ def silent_args(kind: Literal["inno", "nsis"], target_win: str) -> list[str]:
     return ["/S", f"/D={target_win}"]  # NSIS: /D must be last
 
 
-def _cp(src: Path, dst: Path) -> None:
-    subprocess.run(["cp", "-a", "--reflink=auto", str(src), str(dst)], check=True)
+def _cp(src: Path, dst: Path, cancel: threading.Event | None = None) -> None:
+    _check_cancel(cancel)
+    proc = subprocess.Popen(["cp", "-a", "--reflink=auto", str(src), str(dst)])
+    try:
+        while True:
+            try:
+                rc = proc.wait(timeout=0.1)
+                break
+            except subprocess.TimeoutExpired:
+                if cancel is not None and cancel.is_set():
+                    proc.kill()
+                    proc.wait()
+                    raise InstallCancelled()
+    except BaseException:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        raise
+    if rc:
+        raise subprocess.CalledProcessError(rc, proc.args)
 
 
 def _unique_dir(parent: Path, name: str, claimed: set[Path] = frozenset()) -> Path:
@@ -81,7 +108,8 @@ def _unique_dir(parent: Path, name: str, claimed: set[Path] = frozenset()) -> Pa
 
 
 def stage_installer(
-    src: Source, cfg: Config, home: Path | None = None
+    src: Source, cfg: Config, home: Path | None = None,
+    cancel: threading.Event | None = None,
 ) -> tuple[Path, Path | None]:
     home = Path.home() if home is None else Path(home)
     # Resolve first: a symlinked source must be judged (and copied) by what it is.
@@ -104,9 +132,9 @@ def stage_installer(
                     or f.name.startswith(exe.stem)
                     or f.suffix.lower() in RELATED_SUFFIXES
                 ):
-                    _cp(f, dest / f.name)
+                    _cp(f, dest / f.name, cancel)
         else:
-            _cp(root, dest)
+            _cp(root, dest, cancel)
     except BaseException:
         try:
             safe_rmtree(dest, cfg, staged={dest})
@@ -120,13 +148,14 @@ UNITY_RUNTIME = {"unityplayer.dll", "monobleedingedge", "unitycrashhandler64.exe
                  "unitycrashhandler32.exe"}
 
 
-def copy_portable(src: Source, target: Path, home: Path | None = None) -> None:
+def copy_portable(src: Source, target: Path, home: Path | None = None,
+                  cancel: threading.Event | None = None) -> None:
     """Copy a portable game. From a generic folder (~/Downloads, ~) copy only the game's own
     files: the exe, anything sharing its name (e.g. <stem>_Data), Unity runtime and DLLs."""
     home = Path.home() if home is None else Path(home)
     root = Path(src.root).resolve()
     if not is_generic_dir(root, home.resolve()):
-        _cp(root, target)
+        _cp(root, target, cancel)
         return
     if src.exe is None:
         raise InstallFailed("Escolha a pasta do jogo, não uma pasta geral como Downloads")
@@ -136,7 +165,7 @@ def copy_portable(src: Source, target: Path, home: Path | None = None) -> None:
         name = f.name.lower()
         if (f.name.startswith(stem) or name in UNITY_RUNTIME
                 or (f.is_file() and name.endswith(".dll"))):
-            _cp(f, target / f.name)
+            _cp(f, target / f.name, cancel)
 
 
 def plan_install(src: Source, name: str, cfg: Config, lib: Library) -> InstallPlan:
@@ -205,9 +234,26 @@ def _activity_size(target: Path, cfg: Config | None) -> int:
 def _wait_with_progress(
     proc, wait, target: Path, progress: Callable[[str, int | None], None],
     bottles: Bottles | None = None, stall: bool = False, cfg: Config | None = None,
+    cancel: threading.Event | None = None,
 ) -> int:
     stop = threading.Event()
     stalled = threading.Event()
+    cancelled = threading.Event()
+
+    def kill_installer() -> None:
+        try:
+            proc.terminate()
+            proc.wait(timeout=10)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+        if bottles is not None:
+            try:
+                bottles.stop()
+            except Exception:
+                pass
 
     def poll() -> None:
         start = time.monotonic()
@@ -215,6 +261,10 @@ def _wait_with_progress(
         last_change = start
         while not stop.wait(POLL_INTERVAL):
             if proc.poll() is not None:
+                break
+            if cancel is not None and cancel.is_set():
+                cancelled.set()
+                kill_installer()
                 break
             size = _dir_size(target) if target.exists() else 0
             progress("Instalando…", size)
@@ -224,19 +274,7 @@ def _wait_with_progress(
                 last_size, last_change = activity, now
             if stall and now - start >= STALL_GRACE and now - last_change >= STALL_SECONDS:
                 stalled.set()
-                try:
-                    proc.terminate()
-                    proc.wait(timeout=10)
-                except Exception:
-                    try:
-                        proc.kill()
-                    except Exception:
-                        pass
-                if bottles is not None:
-                    try:
-                        bottles.stop()
-                    except Exception:
-                        pass
+                kill_installer()
                 break
 
     t = threading.Thread(target=poll, daemon=True)
@@ -246,8 +284,10 @@ def _wait_with_progress(
     finally:
         stop.set()
         t.join(timeout=5)
-        if stalled.is_set():
+        if stalled.is_set() or cancelled.is_set():
             t.join()  # let bottles.stop() finish so it can't kill a quick retry
+    if cancelled.is_set() or (cancel is not None and cancel.is_set()):
+        raise InstallCancelled()
     if stalled.is_set():
         raise InstallFailed("A instalação automática travou")
     return rc
@@ -263,6 +303,7 @@ def run_install(
     interactive: bool = False,
     wait: Callable[[subprocess.Popen], int] = lambda p: p.wait(),
     home: Path | None = None,
+    cancel: threading.Event | None = None,
 ) -> Game | list[Path]:
     src = plan.source
     game = Game(
@@ -278,9 +319,10 @@ def run_install(
     lib.add(game)
     lib.save()
     try:
+        _check_cancel(cancel)
         before: set[Path] = set()
         if src.kind == "installer":
-            staged_exe, copy = stage_installer(src, cfg)
+            staged_exe, copy = stage_installer(src, cfg, cancel=cancel)
             known = copy or plan.staged
             game.staged_installer = str(known) if known else None
             lib.save()
@@ -292,12 +334,14 @@ def run_install(
             before = _snapshot_exes(cfg.drive_c)
             proc = bottles.run_exe(staged_exe, args)
             _wait_with_progress(proc, wait, plan.target_dir, progress,
-                                bottles=bottles, stall=not interactive and bool(args), cfg=cfg)
+                                bottles=bottles, stall=not interactive and bool(args), cfg=cfg,
+                                cancel=cancel)
         else:
             progress("Copiando…", None)
             plan.target_dir.parent.mkdir(parents=True, exist_ok=True)
-            copy_portable(src, plan.target_dir, home)
+            copy_portable(src, plan.target_dir, home, cancel)
 
+        _check_cancel(cancel)  # last chance: past here the install is committed
         picked = pick_exe(plan.target_dir, plan.name) if plan.target_dir.exists() else None
         if picked is None and src.kind == "installer":
             new = [
@@ -313,6 +357,9 @@ def run_install(
         if isinstance(picked, list):
             return picked
         return finish_install(plan, picked, cfg=cfg, lib=lib, bottles=bottles)
+    except InstallCancelled:
+        _undo_install(plan, game, cfg=cfg, lib=lib, bottles=bottles)
+        raise
     except Exception as e:
         game.status = "failed"
         lib.update(game)
@@ -320,6 +367,25 @@ def run_install(
         if isinstance(e, InstallFailed):
             raise
         raise InstallFailed(str(e)) from e
+
+
+def _undo_install(
+    plan: InstallPlan, game: Game, *, cfg: Config, lib: Library, bottles: Bottles
+) -> None:
+    """Remove everything a cancelled install made. The user's own files are never touched."""
+    try:
+        bottles.stop()
+    except Exception:
+        pass
+    staged = {Path(p) for p in (game.staged_installer, plan.staged) if p}
+    for path in (*staged, plan.target_dir):
+        try:
+            if os.path.lexists(path):
+                safe_rmtree(path, cfg, staged=staged)
+        except Exception as e:
+            log.warning("Não deu para limpar %s: %s", path, e)
+    lib.remove(game.id)
+    lib.save()
 
 
 def finish_install(
