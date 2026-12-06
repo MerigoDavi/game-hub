@@ -849,7 +849,10 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_sort(self, action, value) -> None:
         action.set_state(value)
-        self.lib.set_sort(value.get_string())
+        try:
+            self.lib.set_sort(value.get_string())
+        except (ValueError, OSError):
+            self.toast("Não foi possível salvar a ordem escolhida")
         self.refresh()
 
     def select(self, game_id: str) -> None:
@@ -875,7 +878,8 @@ class MainWindow(Adw.ApplicationWindow):
         if game is None:
             return
         shown = getattr(self, "_hero_key", None)
-        key = (game.id, game.art.hero, game.art.logo, game.last_played, game.playtime_s)
+        key = (game.id, game.art.hero, game.art.logo, game.last_played, game.playtime_s,
+               datetime.now().date())
         last = self.lib.last_played_game()
         if key != shown:
             self._hero_key = key

@@ -51,6 +51,9 @@ def test_when_beyond_week_shows_day_and_month():
     (850_000_000, "850 MB"),
     (1_200_000_000, "1,2 GB"),
     (25_000_000_000, "25,0 GB"),
+    (999_400, "999 KB"),
+    (999_600, "1 MB"),
+    (999_600_000, "1,0 GB"),
 ])
 def test_size(n, text):
     assert fmt.size(n) == text

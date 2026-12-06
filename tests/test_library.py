@@ -1,3 +1,4 @@
+import pytest
 import json
 from datetime import datetime
 
@@ -263,3 +264,61 @@ def test_sort_preference_persists_and_survives_other_writes(tmp_path):
     assert c.sort == "playtime"
     c.meta["sort"] = "bogus"
     assert c.sort == "recent"
+
+
+def test_save_keeps_disk_sort_written_by_another_process(tmp_path):
+    p = tmp_path / "library.json"
+    a = Library(p)
+    a.add(make_game())
+    a.save()
+    a.load()
+    b = Library(p)
+    b.load()
+    b.set_sort("playtime")
+    a.save()
+    c = Library(p)
+    c.load()
+    assert c.sort == "playtime"
+
+
+def test_save_in_memory_meta_wins_over_disk(tmp_path):
+    p = tmp_path / "library.json"
+    a = Library(p)
+    a.add(make_game())
+    a.meta["perf_applied"] = False
+    a.save()
+    a.meta["perf_applied"] = True
+    a.save()
+    b = Library(p)
+    b.load()
+    assert b.meta["perf_applied"] is True
+    # disk says False, memory True -> memory wins
+    b2 = Library(p)
+    b2.load()
+    b2.update_game("g", lambda g: None)
+    a.meta["perf_applied"] = True
+    import json
+    raw = json.loads(p.read_text())
+    raw["meta"]["perf_applied"] = False
+    p.write_text(json.dumps(raw))
+    a.save()
+    c = Library(p)
+    c.load()
+    assert c.meta["perf_applied"] is True
+
+
+def test_non_dict_meta_on_disk_loads_empty(tmp_path):
+    p = tmp_path / "library.json"
+    p.write_text('{"meta": [1, 2], "games": []}')
+    lib = Library(p)
+    lib.load()
+    assert lib.meta == {} and lib.sort == "recent"
+
+
+def test_set_sort_applies_in_memory_even_if_disk_is_corrupt(tmp_path):
+    p = tmp_path / "library.json"
+    p.write_text("not json")
+    lib = Library(p)
+    with pytest.raises(ValueError):
+        lib.set_sort("name")
+    assert lib.sort == "name"

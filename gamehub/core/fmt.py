@@ -50,8 +50,7 @@ def summary(seconds: int, last_played: str | None, now: datetime) -> str:
 def size(n: int) -> str:
     if n < 1000:
         return f"{n} B"
-    if n < 1_000_000:
-        return f"{round(n / 1000)} KB"
-    if n < 1_000_000_000:
-        return f"{round(n / 1_000_000)} MB"
+    for unit, div, nxt in (("KB", 1000, 1_000_000), ("MB", 1_000_000, 1_000_000_000)):
+        if round(n / div) < 1000:
+            return f"{round(n / div)} {unit}"
     return f"{n / 1_000_000_000:.1f} GB".replace(".", ",")

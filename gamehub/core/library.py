@@ -123,7 +123,8 @@ class Library:
             game = _game_from(raw)
             if game is not None:  # malformed entry: skip it rather than refuse to start
                 games[game.id] = game
-        return dict(data.get("meta") or {}), games
+        meta = data.get("meta")
+        return (dict(meta) if isinstance(meta, dict) else {}), games
 
     def load(self) -> None:
         self.meta, self._games = {}, {}
@@ -217,11 +218,11 @@ class Library:
         """Persist the shelf order in meta, under the lock (the launcher writes too)."""
         if sort not in SORTS:
             return
+        self.meta["sort"] = sort  # applied in memory even if the write below fails
         with self._locked():
             meta, disk = self._read_disk()
             meta["sort"] = sort
             self._write(meta, disk)
-            self.meta["sort"] = sort
 
     def games(self, sort: str = "recent") -> list[Game]:
         by_name = sorted(self._games.values(), key=lambda g: g.name.lower())
