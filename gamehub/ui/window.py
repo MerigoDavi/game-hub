@@ -26,6 +26,8 @@ from gamehub.core.uninstall import uninstall
 from gamehub.ui.add_dialog import AddDialog, ArtFetch
 from gamehub.ui.hero import Hero
 from gamehub.ui.bottle_dialog import BottleDialog
+from gamehub.core import diagnose
+from gamehub.ui.diagnose_dialog import DiagnoseDialog
 from gamehub.ui.properties_dialog import PropertiesDialog
 from gamehub.core import monitor
 from gamehub.ui.runner import GameRunner
@@ -74,7 +76,8 @@ class MainWindow(Adw.ApplicationWindow):
         self._closing_ok = False
         self.connect("close-request", self._on_close_request)
         self.runner = GameRunner(lib, bottles, self.refresh, self.toast, self._mutate,
-                                 on_already_open=self._offer_force)
+                                 on_already_open=self._offer_force,
+                                 on_finished=self._game_finished)
 
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
@@ -107,6 +110,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("set-monitor", lambda _w, gid, n: self.set_monitor(gid, n))
         self.shelf.connect("force-play", lambda _w, gid: self.force_play(gid))
         self.shelf.connect("properties", lambda _w, gid: self.open_properties(gid))
+        self.shelf.connect("diagnose", lambda _w, gid: self.open_diagnose(gid))
         self.shelf.connect("cancel-queued", lambda _w, key: self.cancel_queued(key))
         self.shelf.connect("cancel-install", lambda _w, gid: self._confirm_cancel_install(gid))
         self.hero.connect("force-requested", lambda _w, gid: self.force_play(gid))
@@ -791,6 +795,25 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast(f"Não deu para preparar: {detail}")
             self.offer_setup()
         return False
+
+    def _game_finished(self, game_id: str, result, error) -> None:
+        if error:
+            self.toast(f"Não foi possível iniciar o jogo: {error}")
+            return
+        game = self.lib.get(game_id)
+        if result is not None and result.quick_exit and game is not None:
+            toast = Adw.Toast(title=f"{game.name} fechou logo depois de abrir",
+                              button_label="Ver diagnóstico", timeout=10)
+            toast.connect("button-clicked", lambda *_: self.open_diagnose(game_id))
+            self.toasts.add_toast(toast)
+
+    def open_diagnose(self, game_id: str) -> None:
+        game = self.lib.get(game_id)
+        if game is None:
+            return
+        logs = diagnose.collect(game, self.bottles.cfg)
+        DiagnoseDialog(game.name, diagnose.hints([text for _l, text in logs]),
+                       logs).present(self)
 
     def _offer_force(self, game) -> None:
         toast = Adw.Toast(title=f"{game.name} já está aberto (ou travou)",
