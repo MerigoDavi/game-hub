@@ -403,7 +403,7 @@ def test_restore_is_exact(cfg, tmp_path):
     put(src / "sub/deep.dat", "d")
     saves.import_any(src, g, cfg, bkdir)
     assert (d / "user2.dat").exists()
-    saves.import_any(saves.latest_backup(g, cfg), g, cfg, bkdir)
+    saves.restore_backup(saves.latest_backup(g, cfg), g, cfg)
     assert not (d / "user2.dat").exists()
     assert not (d / "sub").exists()
     assert (d / "user1.dat").read_text() == "orig"
@@ -499,3 +499,127 @@ def test_other_game_id_but_same_name_may_create(cfg, tmp_path):
                  marker='{"game_id": "x", "game_name": "cool  game"}')
     saves.import_any(z, mk(cfg), cfg, tmp_path / "bk")
     assert (cfg.drive_c / "users/steamuser/AppData/Roaming/Cool Game/a.sav").is_file()
+
+
+# ---- third review round ----
+def _backup_of(g, cfg, tmp_path):
+    """Make one backup by importing a throwaway file; return (backup path)."""
+    saves.import_any(put(tmp_path / "t.tmpx", "t"), g, cfg, saves.backup_dir_for(g, cfg))
+    return saves.latest_backup(g, cfg)
+
+
+def test_public_save_roundtrip(cfg, tmp_path):
+    pub = cfg.drive_c / "users/Public/Documents/My Games/Cool Game"
+    f = put(pub / "s.sav", "orig")
+    user(cfg)
+    g = mk(cfg, save_dir=str(pub))
+    z = tmp_path / "e.zip"
+    saves.export_zip(saves.guess_save_dirs(g, cfg), z, cfg.drive_c, g)
+    f.write_text("changed")
+    saves.import_any(z, g, cfg, saves.backup_dir_for(g, cfg))
+    assert f.read_text() == "orig"
+    saves.restore_backup(saves.latest_backup(g, cfg), g, cfg)
+    assert f.read_text() == "changed"
+    assert not (cfg.drive_c / "users/steamuser/Documents/My Games/Cool Game").exists()
+
+
+def test_two_users_reimport_own_export(cfg, tmp_path):
+    user(cfg)
+    other = cfg.drive_c / "users/baptela/AppData/LocalLow/Co/CoolGame"
+    f = put(other / "s.sav", "orig")
+    (cfg.drive_c / "users/steamuser/x").mkdir()
+    g = mk(cfg)
+    z = tmp_path / "e.zip"
+    saves.export_zip(saves.guess_save_dirs(g, cfg), z, cfg.drive_c, g)
+    f.write_text("changed")
+    saves.import_any(z, g, cfg, saves.backup_dir_for(g, cfg))
+    assert f.read_text() == "orig"
+
+
+def test_missing_user_remapped_to_single_real_user(cfg, tmp_path):
+    (cfg.drive_c / "users/davi").mkdir(parents=True)
+    z = _hub_zip(tmp_path / "h.zip", ["users/ghost/AppData/Roaming/Cool Game/a.sav"])
+    saves.import_any(z, mk(cfg), cfg, tmp_path / "bk")
+    assert (cfg.drive_c / "users/davi/AppData/Roaming/Cool Game/a.sav").is_file()
+
+
+def test_flagged_zip_via_import_any_deletes_nothing(cfg, tmp_path):
+    d = _game_dir(cfg)
+    keepme = put(d / "mine.sav", "m")
+    g = mk(cfg)
+    bk = _backup_of(g, cfg, tmp_path)
+    keepme.write_text("m2")
+    put(d / "extra.sav", "e")
+    saves.import_any(bk, g, cfg, saves.backup_dir_for(g, cfg))
+    assert (d / "extra.sav").exists()
+
+
+def test_exact_outside_backup_dir_raises(cfg, tmp_path):
+    d = _game_dir(cfg)
+    g = mk(cfg)
+    z = tmp_path / "e.zip"
+    saves.export_zip([d], z, cfg.drive_c, g)
+    put(d / "extra.sav")
+    with pytest.raises(ValueError):
+        saves.import_any(z, g, cfg, tmp_path / "bk", exact=True)
+    assert (d / "extra.sav").exists()
+
+
+def test_old_backup_does_not_prune_later_folder(cfg, tmp_path):
+    d = _game_dir(cfg)
+    g = mk(cfg)
+    bk = _backup_of(g, cfg, tmp_path)  # covers only LocalLow
+    mine = put(user(cfg) / "Documents/My Games/Cool Game/later.sav", "later")
+    saves.restore_backup(bk, g, cfg)
+    assert mine.read_text() == "later"
+
+
+def test_empty_first_backup_prunes_nothing(cfg, tmp_path):
+    u = user(cfg)
+    g = mk(cfg)
+    z = _hub_zip(tmp_path / "h.zip", [])  # no folders yet: nothing to cover
+    (u / "x").mkdir()
+    # first import with no save dirs writes an empty backup
+    saves.import_any(_hub_zip(tmp_path / "h2.zip", ["users/steamuser/AppData/Roaming/Cool Game/a.sav"]),
+                     g, cfg, saves.backup_dir_for(g, cfg))
+    bk = saves.latest_backup(g, cfg)
+    extra = put(u / "AppData/Roaming/Cool Game/later.sav", "l")
+    saves.restore_backup(bk, g, cfg)
+    assert extra.exists()
+
+
+def test_symlinked_allowed_dir_not_pruned(cfg, tmp_path):
+    u = user(cfg)
+    real = tmp_path / "real"
+    put(real / "a.sav", "a")
+    (u / "AppData/LocalLow/Co").mkdir(parents=True)
+    os.symlink(real, u / "AppData/LocalLow/Co/CoolGame")
+    # symlink points inside? it resolves outside drive_c, so it is dropped as a target
+    g = mk(cfg)
+    assert saves.guess_save_dirs(g, cfg) == []
+    from gamehub.core import saves as s2
+    extra = put(real / "extra.sav", "e")
+    s2._prune([u / "AppData/LocalLow/Co/CoolGame"], set(), cfg.drive_c)
+    assert extra.exists()
+
+
+def test_preexisting_empty_subdir_survives(cfg, tmp_path):
+    d = _game_dir(cfg)
+    (d / "emptydir").mkdir()
+    put(d / "sub/x.sav", "x")
+    g = mk(cfg)
+    bk = _backup_of(g, cfg, tmp_path)
+    (d / "s.sav").write_text("zzz")
+    (d / "sub/x.sav").unlink()
+    (d / "sub/x.sav").write_text("again")
+    put(d / "gone/y.sav", "y")
+    saves.restore_backup(bk, g, cfg)
+    assert (d / "emptydir").is_dir()
+    assert not (d / "gone").exists()
+
+
+def test_file_cannot_take_game_folder_name(cfg, tmp_path):
+    user(cfg)
+    z = _hub_zip(tmp_path / "h.zip", ["users/steamuser/AppData/Roaming/Cool Game"])
+    with pytest.raises(ValueError):
+        saves.import_any(z, mk(cfg), cfg, tmp_path / "bk")

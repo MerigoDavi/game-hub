@@ -856,6 +856,13 @@ class MainWindow(Adw.ApplicationWindow):
             lambda: saves.import_any(src, game, cfg, saves.backup_dir_for(game, cfg)),
             lambda r: "Saves importados. Backup do anterior guardado.", gid)
 
+    def _start_restore(self, gid: str, game, backup) -> None:
+        if self._import_blocked(gid, game):
+            return
+        cfg = self.cfg
+        self._saves_run(lambda: saves.restore_backup(backup, game, cfg),
+                        lambda r: "Backup restaurado. O estado anterior ficou guardado.", gid)
+
     def saves_import(self, gid: str, folder: bool) -> None:
         game = self.lib.get(gid)
         if game is None or self._import_blocked(gid, game):
@@ -899,7 +906,7 @@ class MainWindow(Adw.ApplicationWindow):
         alert.add_response("restore", "Restaurar")
         alert.set_default_response("cancel")
         alert.set_close_response("cancel")
-        alert.connect("response", lambda _a, r: self._start_import(
+        alert.connect("response", lambda _a, r: self._start_restore(
             gid, game, backups[drop.get_selected()]) if r == "restore" else None)
         alert.present(self)
 

@@ -151,8 +151,8 @@ def _rel(path: Path, base: Path) -> str:
         return path.as_posix().lstrip("/")
 
 
-def _marker(game: Game | None, backup: bool = False) -> str:
-    return json.dumps({"version": 2, "backup": backup,
+def _marker(game: Game | None, backup: bool = False, dirs: list[str] | None = None) -> str:
+    return json.dumps({"version": 3, "backup": backup, "dirs": dirs or [],
                        "game_id": game.id if game else None,
                        "game_name": game.name if game else None})
 
@@ -244,19 +244,29 @@ def _backup(allowed: list[Path], drive_c: Path, backup_dir: Path, game: Game | N
     while path.exists():
         n += 1
         path = backup_dir / f"{stamp}-{n}.zip"
-    _write_zip(path, _collect(allowed, drive_c), _marker(game, backup=True))
+    covered = [_rel(d, drive_c) for d in allowed]
+    _write_zip(path, _collect(allowed, drive_c), _marker(game, True, covered))
     return path
 
 
-def _prune(allowed: list[Path], keep: set[str], drive_c: Path) -> None:
-    """Exact restore: remove files (and emptied subfolders) the backup doesn't have.
-    Only inside the save dirs; denylisted and junk files are never touched."""
-    for d in allowed:
+def _prune(dirs: list[Path], keep: set[str], drive_c: Path) -> None:
+    """Exact restore: remove files the backup doesn't have, only inside `dirs`.
+    Denylisted/junk files are never touched; symlinked dirs are skipped; only folders
+    this prune emptied are removed."""
+    for d in dirs:
+        d = Path(d)
+        if d.is_symlink() or not d.is_dir():
+            continue
+        touched: set[Path] = set()
         for f, arc in _collect([d], drive_c):
             if arc.casefold() not in keep:
                 f.unlink(missing_ok=True)
+                parent = f.parent
+                while parent != d and _inside(parent, d):
+                    touched.add(parent)
+                    parent = parent.parent
         for dirpath, _dirs, _files_ in os.walk(d, topdown=False):
-            if Path(dirpath) != Path(d):
+            if Path(dirpath) in touched and not Path(dirpath).is_symlink():
                 try:
                     os.rmdir(dirpath)
                 except OSError:
@@ -265,7 +275,8 @@ def _prune(allowed: list[Path], keep: set[str], drive_c: Path) -> None:
 
 def _commit(items: list[tuple[Path, Callable]], valid: Callable[[Path], bool],
             allowed: list[Path], drive_c: Path, backup_dir: Path, game: Game | None,
-            mismatch: str | None = None, exact: bool = False) -> tuple[Path, int]:
+            mismatch: str | None = None,
+            prune_dirs: list[Path] | None = None) -> tuple[Path, int]:
     """items: (destination, copy(dest)). Validates all, backs up, then copies."""
     for dest, _ in items:
         if not valid(dest):
@@ -279,8 +290,8 @@ def _commit(items: list[tuple[Path, Callable]], valid: Callable[[Path], bool],
         for dest, copy in items:
             dest.parent.mkdir(parents=True, exist_ok=True)
             copy(dest)
-        if exact:
-            _prune(allowed, {_rel(d, drive_c).casefold() for d, _ in items}, drive_c)
+        if prune_dirs:
+            _prune(prune_dirs, {_rel(d, drive_c).casefold() for d, _ in items}, drive_c)
     except Exception as exc:
         raise SaveImportError(backup) from exc
     return backup, len(items)
@@ -320,6 +331,18 @@ def real_user(drive_c: Path) -> Path:
     return _lex(users[0])
 
 
+def _user_name(drive_c: Path, name: str) -> str:
+    """Keep the zip's user folder when the bottle has it (any case, Public too);
+    otherwise map to the bottle's single real user."""
+    try:
+        for p in (Path(drive_c) / "users").iterdir():
+            if p.is_dir() and p.name.casefold() == name.casefold():
+                return p.name
+    except OSError:
+        pass
+    return real_user(drive_c).name
+
+
 def _ordinary(part: str) -> bool:
     low = part.casefold()
     return bool(part) and part not in (".", "..") and low not in GENERIC \
@@ -333,14 +356,14 @@ def _creatable_base(dest: Path, user: Path, game: Game) -> Path | None:
     except ValueError:
         return None
     low = [p.casefold() for p in rel]
-    if low[:2] == ["appdata", "locallow"] and len(rel) >= 4:
+    if low[:2] == ["appdata", "locallow"] and len(rel) >= 5:
         if not _ordinary(rel[2]):
             return None
         n = 4
     elif low[:2] in (["appdata", "roaming"], ["appdata", "local"],
-                     ["documents", "my games"]) and len(rel) >= 3:
+                     ["documents", "my games"]) and len(rel) >= 4:
         n = 3
-    elif low[:1] == ["saved games"] and len(rel) >= 2:
+    elif low[:1] == ["saved games"] and len(rel) >= 3:
         n = 2
     else:
         return None
@@ -372,8 +395,27 @@ def _creatable_ok(dest: Path, user: Path, game: Game, drive_c: Path) -> bool:
         return False
 
 
+def _prune_scope(marker: dict, drive_c: Path, allowed: list[Path]) -> list[Path]:
+    out = []
+    dirs = marker.get("dirs")
+    for rel in dirs if isinstance(dirs, list) else []:
+        if not isinstance(rel, str):
+            continue
+        parts = PurePosixPath(rel.replace("\\", "/")).parts
+        if len(parts) < 3 or parts[0].casefold() != "users" or ".." in parts:
+            continue
+        try:
+            parts = ("users", _user_name(drive_c, parts[1]), *parts[2:])
+        except ValueError:
+            continue
+        d = _case_path(drive_c, parts)
+        if any(_inside(d, a) for a in allowed):
+            out.append(d)
+    return out
+
+
 def _import_hub(src: Path, drive_c: Path, backup_dir: Path, allowed: list[Path],
-                game: Game | None) -> tuple[Path, int]:
+                game: Game | None, exact: bool = False) -> tuple[Path, int]:
     marker = _read_marker(src) or {}
     other = None
     if game is not None and marker.get("game_id") not in (None, game.id):
@@ -389,8 +431,8 @@ def _import_hub(src: Path, drive_c: Path, backup_dir: Path, allowed: list[Path],
             if parts[0].casefold() == "users":
                 if len(parts) < 3:
                     raise ValueError(f"Arquivo de save inválido: {info.filename}")
-                user = user or real_user(drive_c)
-                parts = ("users", user.name, *parts[2:])
+                parts = ("users", _user_name(drive_c, parts[1]), *parts[2:])
+                user = Path(drive_c) / "users" / parts[1]
             _check_parts(parts)
             items.append((_case_path(drive_c, parts), _zip_copier(zf, info)))
 
@@ -399,22 +441,36 @@ def _import_hub(src: Path, drive_c: Path, backup_dir: Path, allowed: list[Path],
                 return True
             return bool(create and user and _creatable_ok(dest, user, game, drive_c))
         return _commit(items, valid, allowed, drive_c, backup_dir, game, other,
-                       exact=bool(marker.get("backup") is True))
+                       prune_dirs=_prune_scope(marker, drive_c, allowed) if exact else None)
 
 
 def import_zip(src: Path, drive_c: Path, backup_dir: Path, allowed: list[Path],
-               game: Game | None = None) -> Path:
-    return _import_hub(Path(src), drive_c, Path(backup_dir), allowed, game)[0]
+               game: Game | None = None, exact: bool = False) -> Path:
+    return _import_hub(Path(src), drive_c, Path(backup_dir), allowed, game, exact)[0]
 
 
-def import_any(src, game: Game, cfg: Config, backup_dir: Path) -> tuple[Path, int]:
-    """src: a path, or a list of files. Returns (backup zip, files copied)."""
+def restore_backup(path: Path, game: Game, cfg: Config) -> tuple[Path, int]:
+    """Put a hub backup back exactly (files added since are removed, inside its dirs)."""
+    return import_any(path, game, cfg, backup_dir_for(game, cfg), exact=True)
+
+
+def import_any(src, game: Game, cfg: Config, backup_dir: Path,
+               exact: bool = False) -> tuple[Path, int]:
+    """src: a path, or a list of files. Returns (backup zip, files copied).
+    exact (restore only): src must be one of this game's own backups."""
+    if exact:
+        one_src = Path(src[0] if isinstance(src, (list, tuple)) else src)
+        if isinstance(src, (list, tuple)) and len(src) != 1 or not one_src.resolve().is_relative_to(
+                backup_dir_for(game, cfg).resolve()):
+            raise ValueError("Só dá para restaurar um backup guardado pelo Game Hub")
     srcs = [Path(x) for x in (src if isinstance(src, (list, tuple)) else [src])]
     allowed = guess_save_dirs(game, cfg)
     one = srcs[0]
     if len(srcs) == 1 and one.is_file() and zipfile.is_zipfile(one) \
             and _read_marker(one) is not None:
-        return _import_hub(one, cfg.drive_c, Path(backup_dir), allowed, game)
+        return _import_hub(one, cfg.drive_c, Path(backup_dir), allowed, game, exact)
+    if exact:
+        raise ValueError("Só dá para restaurar um backup guardado pelo Game Hub")
     if not allowed:
         raise ValueError(NO_SAVE_MSG)
     target = allowed[0]
