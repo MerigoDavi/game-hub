@@ -86,3 +86,5 @@ button.play.running:hover { background: alpha(#e8e3d3, 0.30); }
   transition: border-color 160ms ease, background 160ms ease;
 }
 .drop-hint.active { border-color: alpha(#e8e3d3, 0.55); background: alpha(#e8e3d3, 0.05); }
+.card-info { font-size: 12px; color: alpha(#e8e3d3, 0.6); }
+.hero-info { font-size: 13px; color: alpha(#f2f0e8, 0.75); }

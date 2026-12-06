@@ -19,6 +19,7 @@ class Art:
     logo: str | None = None
 
 
+SORTS = ("recent", "name", "playtime")
 CATEGORIES = ("jogando", "quero-jogar", "terminados")
 
 
@@ -158,9 +159,9 @@ class Library:
     def save(self) -> None:
         with self._locked():
             try:
-                _, disk = self._read_disk()
+                disk_meta, disk = self._read_disk()
             except (ValueError, OSError):
-                disk = {}
+                disk_meta, disk = {}, {}
             for game in self._games.values():
                 other = disk.get(game.id)
                 if other is None:
@@ -169,7 +170,7 @@ class Library:
                 game.playtime_s = max(game.playtime_s, other.playtime_s)
                 stamps = [t for t in (game.last_played, other.last_played) if t]
                 game.last_played = max(stamps) if stamps else None
-            self._write(self.meta, self._games)
+            self._write({**disk_meta, **self.meta}, self._games)
 
     def update_game(self, game_id: str, fn: Callable[[Game], None]) -> Game | None:
         """Apply `fn` to one game as stored on disk, under the file lock, and save.
@@ -207,8 +208,27 @@ class Library:
         tmp.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, self.path)
 
-    def games(self) -> list[Game]:
+    @property
+    def sort(self) -> str:
+        value = self.meta.get("sort")
+        return value if value in SORTS else "recent"
+
+    def set_sort(self, sort: str) -> None:
+        """Persist the shelf order in meta, under the lock (the launcher writes too)."""
+        if sort not in SORTS:
+            return
+        with self._locked():
+            meta, disk = self._read_disk()
+            meta["sort"] = sort
+            self._write(meta, disk)
+            self.meta["sort"] = sort
+
+    def games(self, sort: str = "recent") -> list[Game]:
         by_name = sorted(self._games.values(), key=lambda g: g.name.lower())
+        if sort == "name":
+            return by_name
+        if sort == "playtime":
+            return sorted(by_name, key=lambda g: g.playtime_s, reverse=True)
         played = sorted(
             (g for g in by_name if g.last_played), key=lambda g: g.last_played, reverse=True
         )

@@ -223,3 +223,43 @@ def test_save_from_stale_library_keeps_playtime(tmp_path):
     assert c.get("g").playtime_s == 60
     assert c.get("g").last_played == datetime(2026, 1, 1).isoformat()
     assert a.get("g").playtime_s == 60
+
+
+def _sortable(tmp_path):
+    lib = Library(tmp_path / "library.json")
+    lib.add(make_game(id="b", name="banana", playtime_s=50, last_played="2026-01-01T00:00:00"))
+    lib.add(make_game(id="a", name="Abacate", playtime_s=50))
+    lib.add(make_game(id="c", name="Cereja", playtime_s=900, last_played="2026-02-01T00:00:00"))
+    lib.add(make_game(id="d", name="damasco"))
+    return lib
+
+
+def test_games_sort_recent_is_default(tmp_path):
+    lib = _sortable(tmp_path)
+    assert [g.id for g in lib.games()] == ["c", "b", "a", "d"]
+    assert [g.id for g in lib.games("recent")] == ["c", "b", "a", "d"]
+
+
+def test_games_sort_name_ignores_case(tmp_path):
+    assert [g.id for g in _sortable(tmp_path).games("name")] == ["a", "b", "c", "d"]
+
+
+def test_games_sort_playtime_ties_by_name(tmp_path):
+    assert [g.id for g in _sortable(tmp_path).games("playtime")] == ["c", "a", "b", "d"]
+
+
+def test_sort_preference_persists_and_survives_other_writes(tmp_path):
+    p = tmp_path / "library.json"
+    a = Library(p)
+    a.add(make_game())
+    a.save()
+    assert a.sort == "recent"
+    b = Library(p)
+    b.load()
+    b.set_sort("playtime")  # e.g. another process
+    a.update_game("g", lambda g: None)
+    c = Library(p)
+    c.load()
+    assert c.sort == "playtime"
+    c.meta["sort"] = "bogus"
+    assert c.sort == "recent"

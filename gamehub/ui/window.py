@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+from datetime import datetime
 import shutil
 import threading
 import uuid
@@ -12,7 +13,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from gamehub.core import desktop, diagnose, perf
+from gamehub.core import desktop, diagnose, fmt, perf
 from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.gamesettings import program_options
@@ -34,13 +35,6 @@ from gamehub.ui.shelf import Shelf
 from gamehub.ui.uninstall_dialog import UninstallDialog
 
 IMAGE_EXTS = ("png", "jpg", "jpeg", "webp")
-
-
-def human_size(n: int) -> str:
-    for unit, div in (("GB", 1e9), ("MB", 1e6)):
-        if n >= div:
-            return f"{n / div:.1f} {unit}".replace(".", ",")
-    return f"{max(n, 0) // 1000} KB"
 
 
 class _DoneFetch:
@@ -91,7 +85,16 @@ class MainWindow(Adw.ApplicationWindow):
             act = Gio.SimpleAction.new(name, None)
             act.connect("activate", lambda *_a, f=fn: f())
             self.add_action(act)
+        sort_action = Gio.SimpleAction.new_stateful(
+            "sort", GLib.VariantType.new("s"), GLib.Variant("s", lib.sort))
+        sort_action.connect("change-state", self._on_sort)
+        self.add_action(sort_action)
+        sort_menu = Gio.Menu()
+        for label, value in (("Jogados recentemente", "recent"), ("Nome", "name"),
+                             ("Tempo de jogo", "playtime")):
+            sort_menu.append(label, f"win.sort('{value}')")
         menu = Gio.Menu()
+        menu.append_section("Ordenar por", sort_menu)
         menu.append("Preferências da garrafa", "app.bottle-prefs")
         menu.append("Sobre", "app.about")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
@@ -415,7 +418,7 @@ class MainWindow(Adw.ApplicationWindow):
         fetch.on_done(clean)
 
     def _set_progress(self, gid: str, text: str, size: int | None) -> bool:
-        self.shelf.set_progress(gid, f"{text} {human_size(size)}" if size else text)
+        self.shelf.set_progress(gid, f"{text} {fmt.size(size)}" if size else text)
         return False
 
     def _run_install(self, plan, fetch: ArtFetch, interactive: bool) -> None:
@@ -844,12 +847,17 @@ class MainWindow(Adw.ApplicationWindow):
         elif game:
             self.runner.play(game)
 
+    def _on_sort(self, action, value) -> None:
+        action.set_state(value)
+        self.lib.set_sort(value.get_string())
+        self.refresh()
+
     def select(self, game_id: str) -> None:
         self.selected = game_id
         self._update_hero()
 
     def refresh(self) -> None:
-        games = self.lib.games()
+        games = self.lib.games(self.lib.sort)
         queued = self.queue.placeholders(self.cfg.bottle)
         if self.selected is None or self.lib.get(self.selected) is None:
             last = self.lib.last_played_game()
@@ -867,12 +875,13 @@ class MainWindow(Adw.ApplicationWindow):
         if game is None:
             return
         shown = getattr(self, "_hero_key", None)
-        key = (game.id, game.art.hero, game.art.logo, game.last_played)
+        key = (game.id, game.art.hero, game.art.logo, game.last_played, game.playtime_s)
         last = self.lib.last_played_game()
         if key != shown:
             self._hero_key = key
             self.hero.show_game(game, bool(last and last.id == game.id),
-                                self.runner.is_running(game.id))
+                                self.runner.is_running(game.id),
+                                fmt.summary(game.playtime_s, game.last_played, datetime.now()))
         else:
             self.hero.set_running(self.runner.is_running(game.id))
 

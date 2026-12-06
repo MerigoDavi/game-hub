@@ -81,11 +81,12 @@ class Hero(Gtk.Overlay):
         self._running = False
         self._blocked: str | None = None
 
-    def show_game(self, game, last_played: bool, running: bool = False) -> None:
+    def show_game(self, game, last_played: bool, running: bool = False,
+                  info: str = "") -> None:
         self._running = running
         self._game = game
         self._counter += 1
-        page = self._build_page(game, last_played)
+        page = self._build_page(game, last_played, info)
         name = f"p{self._counter}"
         old = self._stack.get_visible_child()
         self._stack.add_named(page, name)
@@ -119,7 +120,7 @@ class Hero(Gtk.Overlay):
             else:
                 self._button.remove_css_class("running")
 
-    def _build_page(self, game, last_played: bool) -> Gtk.Widget:
+    def _build_page(self, game, last_played: bool, info: str = "") -> Gtk.Widget:
         page = Gtk.Overlay(hexpand=True, vexpand=True)
         tex = load_texture(game.art.hero)
         if tex is not None:
@@ -147,6 +148,8 @@ class Hero(Gtk.Overlay):
             eyebrow = Gtk.Label(label="Continuar jogando", xalign=0)
             eyebrow.add_css_class("hero-eyebrow")
             col.append(eyebrow)
+        if info:
+            col.append(Gtk.Label(label=info, xalign=0, css_classes=["hero-info"]))
         btn = Gtk.Button(label="Jogar", halign=Gtk.Align.START)
         btn.add_css_class("play")
         btn.connect("clicked", lambda *_: self.emit(

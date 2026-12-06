@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 import gi
 
 gi.require_version("Gtk", "4.0")
-from gi.repository import Adw, Gio, GLib, GObject, Gtk
+from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
 
+from gamehub.core import fmt
 from gamehub.core.monitor import is_unity
 from gamehub.ui.hero import KenBurnsPicture, load_texture
 
@@ -102,7 +105,8 @@ class Shelf(Gtk.ScrolledWindow):
         return btn
 
     def _make_card(self, game) -> Gtk.Widget:
-        wrap = Gtk.Box(valign=Gtk.Align.START, margin_top=6)
+        wrap = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6,
+                       valign=Gtk.Align.START, margin_top=6)
         wrap.add_css_class("card-wrap")
         overlay = Gtk.Overlay()
         overlay.add_css_class("card")
@@ -111,6 +115,12 @@ class Shelf(Gtk.ScrolledWindow):
         overlay.set_halign(Gtk.Align.START)
         overlay.set_valign(Gtk.Align.START)
         wrap.append(overlay)
+        if game.status == "ok":
+            info = Gtk.Label(label=fmt.summary(game.playtime_s, game.last_played, datetime.now()),
+                             xalign=0, ellipsize=Pango.EllipsizeMode.END,
+                             max_width_chars=1, margin_start=2)
+            info.add_css_class("card-info")
+            wrap.append(info)
 
         tex = load_texture(game.art.cover)
         if tex is not None:
