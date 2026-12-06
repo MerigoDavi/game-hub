@@ -12,7 +12,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-from gamehub.core import desktop, perf
+from gamehub.core import desktop, diagnose, perf
 from gamehub.core.art import fetch_art
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.gamesettings import program_options
@@ -26,7 +26,6 @@ from gamehub.core.uninstall import uninstall
 from gamehub.ui.add_dialog import AddDialog, ArtFetch
 from gamehub.ui.hero import Hero
 from gamehub.ui.bottle_dialog import BottleDialog
-from gamehub.core import diagnose
 from gamehub.ui.diagnose_dialog import DiagnoseDialog
 from gamehub.ui.properties_dialog import PropertiesDialog
 from gamehub.core import monitor
@@ -811,9 +810,16 @@ class MainWindow(Adw.ApplicationWindow):
         game = self.lib.get(game_id)
         if game is None:
             return
-        logs = diagnose.collect(game, self.bottles.cfg)
-        DiagnoseDialog(game.name, diagnose.hints([text for _l, text in logs]),
-                       logs).present(self)
+
+        def work() -> None:
+            logs = diagnose.collect(game, self.cfg)
+            GLib.idle_add(show, logs)
+
+        def show(logs) -> bool:
+            DiagnoseDialog(game.name, diagnose.hints([text for _l, text in logs]),
+                           logs).present(self)
+            return False
+        threading.Thread(target=work, daemon=True).start()
 
     def _offer_force(self, game) -> None:
         toast = Adw.Toast(title=f"{game.name} já está aberto (ou travou)",

@@ -31,7 +31,7 @@ def _long_run(argv: list[str]) -> subprocess.CompletedProcess:
 DEPS_SCRIPT = Path(__file__).resolve().parent.parent / "bottles_deps.py"
 
 
-def _log_name(name: str) -> str:
+def log_name(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "program"
 
 
@@ -60,10 +60,10 @@ class Bottles:
         except Exception:
             pass
 
-    def _spawn(self, argv: list[str], log_name: str) -> subprocess.Popen:
+    def _spawn(self, argv: list[str], program: str) -> subprocess.Popen:
         logs = self.cfg.data_dir / "logs"
         logs.mkdir(parents=True, exist_ok=True)
-        with open(logs / f"{_log_name(log_name)}.log", "ab") as log:
+        with open(logs / f"{log_name(program)}.log", "ab") as log:
             return self._popen(argv, stdout=log, stderr=subprocess.STDOUT)
 
     def run_argv(self, program_name: str, extra_args: list[str] | tuple = (), *,

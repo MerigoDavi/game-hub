@@ -80,3 +80,48 @@ def test_collect_finds_unity_log(cfg):
 
 def test_collect_empty(cfg):
     assert diagnose.collect(make_game(), cfg) == []
+
+
+def test_tail_reads_only_the_end_of_a_huge_file(cfg):
+    logs = cfg.data_dir / "logs"
+    logs.mkdir(parents=True)
+    big = "".join(f"linha {i:07d}\n" for i in range(100_000))  # ~1.3 MB
+    (logs / "cool-game.log").write_text(big)
+    (_, text), = diagnose.collect(make_game(), cfg, tail_lines=100_000)
+    lines = text.splitlines()
+    assert lines[-1] == "linha 0099999"
+    assert len(text) <= diagnose.WINDOW_BYTES
+    assert all(l.startswith("linha ") and len(l) == 13 for l in lines)  # no cut line
+
+
+def test_tail_handles_non_utf8_nul_and_long_lines(cfg):
+    logs = cfg.data_dir / "logs"
+    logs.mkdir(parents=True)
+    (logs / "cool-game.log").write_bytes(b"ok\xff\xfe\x00x\n" + b"a" * 5000 + b"\n")
+    (_, text), = diagnose.collect(make_game(), cfg)
+    first, second = text.splitlines()
+    assert "\x00" not in first and first.startswith("ok")
+    assert len(second) == diagnose.MAX_LINE
+
+
+def _unity(cfg, company, product):
+    d = cfg.drive_c / "users" / "u" / "AppData" / "LocalLow" / company / product
+    d.mkdir(parents=True)
+    (d / "Player.log").write_text("Crash!!!")
+
+
+def test_short_game_name_does_not_match_other_product(cfg):
+    _unity(cfg, "Studio", "Cool Game")
+    assert diagnose.collect(make_game(name="Game", program_name="Game",
+                                      exe_path="C:\\x\\Game.exe"), cfg) == []
+
+
+def test_company_folder_alone_never_matches(cfg):
+    _unity(cfg, "Ubisoft", "Other")
+    game = make_game(name="Ubisoft X", program_name="Ubisoft X",
+                     exe_path="C:\\x\\Launcher.exe")
+    assert diagnose.collect(game, cfg) == []
+
+
+def test_crc_needs_repack_context():
+    assert diagnose.hints(["CRC check of save failed"]) == []
