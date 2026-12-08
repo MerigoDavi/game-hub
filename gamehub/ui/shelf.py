@@ -22,6 +22,30 @@ ADD_KEY = "\0add"  # _focus_gid value while "+ Adicionar" holds focus
 SIG = (GObject.SignalFlags.RUN_FIRST, None, (str,))
 
 
+class AspectBin(Gtk.Box):
+    """Holds one child at a fixed aspect ratio, as wide as it is given: grid tiles fill
+    their column exactly, so covers sit edge to edge with no gaps. (A Box, so GTK owns
+    the child's lifetime.)"""
+
+    def __init__(self, child: Gtk.Widget, min_width: int, ratio: float = 1.5):
+        super().__init__(hexpand=True)
+        self._child, self._min, self._ratio = child, min_width, ratio
+        self.append(child)
+        self.set_layout_manager(None)  # our measure/allocate below, not the box layout
+
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_measure(self, orientation, for_size):
+        if orientation == Gtk.Orientation.HORIZONTAL:
+            return self._min, self._min, -1, -1
+        h = int((for_size if for_size > 0 else self._min) * self._ratio)
+        return h, h, -1, -1
+
+    def do_size_allocate(self, width, height, baseline):
+        self._child.allocate(width, height, baseline, None)
+
+
 def art_mtime(path) -> int:
     """A replaced cover keeps its path: its mtime tells the card to redraw."""
     try:
@@ -134,8 +158,7 @@ class Shelf(Gtk.ScrolledWindow):
         elif lay in ("grid", "compact"):
             box = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
                               min_children_per_line=2, max_children_per_line=40,
-                              column_spacing=18 if lay == "grid" else 12,
-                              row_spacing=8, valign=Gtk.Align.START)
+                              column_spacing=0, row_spacing=0, valign=Gtk.Align.START)
             box.add_css_class("shelf")
             box.add_css_class(f"shelf-{lay}")
         else:
@@ -160,22 +183,86 @@ class Shelf(Gtk.ScrolledWindow):
         for game in games:
             if lay == "list":
                 card = slot = self._make_row(game)
+            elif lay in ("grid", "compact"):
+                card = self._make_tile(game)
+                slot = Gtk.FlowBoxChild(child=card, focusable=False)
             else:
-                card = self._make_card(game)
-                slot = card
-                if lay in ("grid", "compact"):
-                    slot = Gtk.FlowBoxChild(child=card, focusable=False)
+                card = slot = self._make_card(game)
             self._cards[game.id] = card
             self._slots[game.id] = slot
             self._box.append(slot)
         add = self._make_add_row() if lay == "list" else self._make_add()
         if lay in ("grid", "compact"):
-            add = Gtk.FlowBoxChild(child=add, focusable=False)
+            add.set_size_request(-1, -1)
+            add.set_margin_top(0)
+            add.set_valign(Gtk.Align.FILL)
+            add = Gtk.FlowBoxChild(child=AspectBin(add, self._size()[0]), focusable=False)
         self._box.append(add)
         self.select(selected, emit=False)
         keep = self._focus_gid
         if self.couch and (keep in self._plays or keep == ADD_KEY):  # a rebuild must not drop the pad's place
             GLib.idle_add(self._refocus, keep)
+
+    # ---- grid layouts: covers edge to edge, details on hover -----------
+    def _make_tile(self, game) -> Gtk.Widget:
+        overlay = Gtk.Overlay()
+        overlay.add_css_class("tile-cover")
+        overlay.set_overflow(Gtk.Overflow.HIDDEN)
+        tex = load_texture(game.art.cover)
+        if tex is not None:
+            overlay.set_child(KenBurnsPicture(tex, animate=False))
+        else:
+            name = Gtk.Label(label=game.name, wrap=True, justify=Gtk.Justification.CENTER,
+                             margin_start=14, margin_end=14, max_width_chars=12)
+            name.add_css_class("card-name")
+            overlay.set_child(name)
+        if game.status == "ok":
+            info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3,
+                           valign=Gtk.Align.END, can_target=False)
+            info.add_css_class("tile-info")
+            title = Gtk.Label(label=game.name, xalign=0, ellipsize=Pango.EllipsizeMode.END,
+                              use_markup=False, max_width_chars=1, hexpand=True)
+            title.add_css_class("tile-name")
+            info.append(title)
+            text = fmt.summary(game.playtime_s, game.last_played, datetime.now())
+            if game.size_bytes > 0:
+                text = f"{text} · {fmt.size(game.size_bytes)}"
+            line = Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END,
+                             max_width_chars=1, hexpand=True)
+            line.add_css_class("card-info")
+            info.append(line)
+            ach = self._make_ach(game.id)
+            ach.set_margin_start(0)
+            info.append(ach)
+            overlay.add_overlay(info)
+            click = Gtk.GestureClick()
+            click.connect("released", lambda *_: self.select(game.id))
+            overlay.add_controller(click)
+            play = Gtk.Button(icon_name="media-playback-start-symbolic",
+                              halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            play.add_css_class("card-play")
+            play.add_css_class("circular")
+            play.connect("clicked", lambda *_: self.emit("play-requested", game.id))
+            focus = Gtk.EventControllerFocus()
+            focus.connect("enter", lambda *_: self._card_focused(game.id))
+            play.add_controller(focus)
+            self._plays[game.id] = play
+            if self.play_blocked:
+                play.set_sensitive(False)
+                play.set_tooltip_text(_("Aguarde a instalação terminar"))
+            overlay.add_overlay(play)
+            overlay.add_overlay(self._make_menu(game))
+            if game.favorite:
+                star = Gtk.Image(icon_name="starred-symbolic", halign=Gtk.Align.START,
+                                 valign=Gtk.Align.START, margin_top=8, margin_start=8,
+                                 can_target=False)
+                star.add_css_class("card-star")
+                overlay.add_overlay(star)
+        else:
+            overlay.add_overlay(self._make_status(game))
+        tile = AspectBin(overlay, self._size()[0])
+        tile.add_css_class("tile")
+        return tile
 
     # ---- list layout (Steam-like) -------------------------------------
     def _on_row_selected(self, _box, row) -> None:

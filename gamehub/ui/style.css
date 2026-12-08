@@ -167,3 +167,22 @@ window.couch .card-play:focus { outline: 3px solid #e8e3d3; outline-offset: 3px;
 .game-row:hover .row-play, .game-row:selected .row-play,
 .game-row:hover .card-menu, .game-row:selected .card-menu, .game-row .card-menu:checked { opacity: 1; }
 .library-split > separator { background: alpha(#f2f0e8, 0.08); min-width: 1px; }
+
+/* grid tiles: covers edge to edge, details over the cover on hover */
+.shelf-grid, .shelf-compact { padding: 0; }
+.shelf-grid > flowboxchild, .shelf-compact > flowboxchild { padding: 0; margin: 0; }
+.tile-cover { background: #2a2a2a; }
+.tile-info {
+  padding: 28px 10px 10px 10px;
+  background: linear-gradient(to top, alpha(#0d0d0d, 0.92) 0%, alpha(#0d0d0d, 0.7) 55%, alpha(#0d0d0d, 0) 100%);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.tile-name { font-weight: 700; color: #f2f0e8; font-size: 13px; }
+.tile:hover .tile-info { opacity: 1; }
+.tile .tile-cover { transition: filter 160ms ease; }
+.tile:hover .tile-cover { filter: brightness(1.08); }
+.tile-cover { outline: 3px solid transparent; outline-offset: -3px; }
+.tile.selected .tile-cover { outline-color: alpha(#e8e3d3, 0.85); }
+.tile:hover .card-play, .tile:hover .card-menu { opacity: 1; }
+.shelf-grid .card-add, .shelf-compact .card-add { border-radius: 0; margin: 0; }
