@@ -18,6 +18,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 from gamehub.core.saves import SaveImportError
 from gamehub.core import desktop, diagnose, filtering, fmt, perf, saves
 from gamehub.core.art import fetch_art, is_custom_cover, remove_custom_cover, set_custom_cover
+from gamehub.core import disk
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.gamesettings import program_options
 from gamehub.core.install import (InstallCancelled, InstallFailed, finish_install,
@@ -89,6 +90,8 @@ class MainWindow(Adw.ApplicationWindow):
         self.add_button = Gtk.MenuButton(icon_name="list-add-symbolic", tooltip_text="Adicionar jogo",
                                          menu_model=add_menu)
         header.pack_start(self.add_button)
+        self.title_widget = Adw.WindowTitle(title="Game Hub", subtitle="")
+        header.set_title_widget(self.title_widget)
         for name, fn in (("add-folder", self.pick_folder), ("add-exe", self.pick_exe)):
             act = Gio.SimpleAction.new(name, None)
             act.connect("activate", lambda *_a, f=fn: f())
@@ -319,7 +322,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         def confirm(name, f):
             self._add_open = False
-            self._enqueue(src, name, f)
+            self._check_space(src, name, f)
             self._next_pending()
 
         def cancel(f):
@@ -356,6 +359,37 @@ class MainWindow(Adw.ApplicationWindow):
         return True
 
     # ---- install queue ----------------------------------------------------
+    def _check_space(self, src, name: str, fetch: ArtFetch) -> None:
+        """Size the source off the UI thread; warn only when it will not fit."""
+        def work() -> None:
+            try:
+                ok, need, free = disk.check(src, self.cfg.drive_c)
+            except Exception:  # sizing failed: queue without a warning
+                ok, need, free = True, 0, 0
+            GLib.idle_add(self._space_checked, src, name, fetch, ok, need, free)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _space_checked(self, src, name, fetch, ok, need, free) -> bool:
+        if ok:
+            self._enqueue(src, name, fetch)
+            return False
+        dlg = Adw.AlertDialog(
+            heading="Pode faltar espaço",
+            body=f"Precisa de ~{fmt.size(need)}, livre {fmt.size(free)}.")
+        dlg.add_response("cancel", "Cancelar")
+        dlg.add_response("go", "Instalar mesmo assim")
+        dlg.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.set_close_response("cancel")
+
+        def on_response(_d, resp) -> None:
+            if resp == "go":
+                self._enqueue(src, name, fetch)
+            else:
+                self._discard_art(fetch)
+        dlg.connect("response", on_response)
+        dlg.present(self)
+        return False
+
     def _enqueue(self, src, name: str, fetch: ArtFetch) -> None:
         self.queue.add(src, name, fetch)
         self._save_queue()
@@ -1147,6 +1181,11 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.play_blocked = self._busy  # no playing while an install/uninstall runs
         self.hero.set_blocked(self._busy_label if self._busy else None)
         self.shelf.set_games(shown, self.selected)
+        known = [g.size_bytes for g in games if g.status == "ok" and g.size_bytes > 0]
+        count = sum(1 for g in games if g.status == "ok")
+        self.title_widget.set_subtitle(
+            f"{count} {'jogo' if count == 1 else 'jogos'} · {fmt.size(sum(known))} no total"
+            if count and known else "")
         self._update_hero()
 
     def _update_hero(self) -> None:

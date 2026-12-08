@@ -159,13 +159,21 @@ def copy_portable(src: Source, target: Path, home: Path | None = None,
         return
     if src.exe is None:
         raise InstallFailed("Escolha a pasta do jogo, não uma pasta geral como Downloads")
-    stem = Path(src.exe).stem
     target.mkdir()
+    for f in portable_items(src, root):
+        _cp(f, target / f.name, cancel)
+
+
+def portable_items(src: Source, root: Path) -> list[Path]:
+    """Entries of a generic folder that copy_portable takes (the game's own files)."""
+    stem = Path(src.exe).stem
+    out = []
     for f in sorted(root.iterdir()):
         name = f.name.lower()
         if (f.name.startswith(stem) or name in UNITY_RUNTIME
                 or (f.is_file() and name.endswith(".dll"))):
-            _cp(f, target / f.name, cancel)
+            out.append(f)
+    return out
 
 
 def plan_install(src: Source, name: str, cfg: Config, lib: Library) -> InstallPlan:

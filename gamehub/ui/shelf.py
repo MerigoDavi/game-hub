@@ -123,7 +123,10 @@ class Shelf(Gtk.ScrolledWindow):
         overlay.set_valign(Gtk.Align.START)
         wrap.append(overlay)
         if game.status == "ok":
-            info = Gtk.Label(label=fmt.summary(game.playtime_s, game.last_played, datetime.now()),
+            text = fmt.summary(game.playtime_s, game.last_played, datetime.now())
+            if game.size_bytes > 0:
+                text = f"{text} · {fmt.size(game.size_bytes)}"
+            info = Gtk.Label(label=text,
                              xalign=0, ellipsize=Pango.EllipsizeMode.END,
                              max_width_chars=1, margin_start=2)
             info.add_css_class("card-info")
