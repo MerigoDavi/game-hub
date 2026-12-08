@@ -81,6 +81,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._closing_ok = False
         self._sizing: set[tuple[Path, Path | None]] = set()  # (root, exe) being sized or awaiting the space alert
         self.connect("close-request", self._on_close_request)
+        self.connect("destroy", lambda *_: self.gamepad and self.gamepad.close())
         self.runner = GameRunner(lib, bottles, self.refresh, self.toast, self._mutate,
                                  on_already_open=self._offer_force,
                                  on_finished=self._game_finished)
@@ -145,7 +146,7 @@ class MainWindow(Adw.ApplicationWindow):
                                    self.search_entry.grab_focus() or True)))
         shortcuts.add_shortcut(Gtk.Shortcut.new(
             Gtk.ShortcutTrigger.parse_string("F11"),
-            Gtk.CallbackAction.new(lambda *_: self.couch.toggle() or True)))
+            Gtk.CallbackAction.new(self._f11)))
         shortcuts.add_shortcut(Gtk.Shortcut.new(
             Gtk.ShortcutTrigger.parse_string("Escape"),
             Gtk.CallbackAction.new(self._escape_couch)))
@@ -1162,9 +1163,17 @@ class MainWindow(Adw.ApplicationWindow):
         a running game reads the pad itself."""
         return self.is_active() and not self.runner.running and not self.runner.forcing
 
+    def _f11(self, *_) -> bool:
+        if self.get_visible_dialog() is None:
+            self.couch.toggle()
+        return True
+
     def _escape_couch(self, *_) -> bool:
         if not self.couch.active or self.get_visible_dialog() is not None:
             return False
+        if self.search_bar.get_search_mode():  # first Escape closes the search
+            self.search_bar.set_search_mode(False)
+            return True
         self.couch.set_active(False)
         return True
 

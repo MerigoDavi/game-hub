@@ -25,6 +25,7 @@ class ControllerDialog(Adw.Dialog):
     def __init__(self, watcher, bottles, toast):
         super().__init__(title="Testar controle", content_width=460)
         self._watcher, self._bottles, self._toast = watcher, bottles, toast
+        self.owns_pad = True  # Couch ignores pad actions while this dialog is up
         self._lit: dict[str, Gtk.Widget] = {}
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
                       margin_top=18, margin_bottom=18, margin_start=18, margin_end=18)
@@ -43,6 +44,7 @@ class ControllerDialog(Adw.Dialog):
             self._show_pads(watcher.device_names())
             watcher.on_event = self._on_event
             watcher.on_devices = self._show_pads
+            self._cbs = (self._on_event, self._show_pads)
             self.connect("closed", self._release)
         else:
             box.append(Gtk.Label(label="Instale a libmanette para testar aqui", xalign=0,
@@ -50,6 +52,8 @@ class ControllerDialog(Adw.Dialog):
         wine = Gtk.Button(label="Testar no Wine", css_classes=["pill"], halign=Gtk.Align.CENTER)
         wine.connect("clicked", self._open_wine)
         box.append(wine)
+        box.set_focusable(True)  # initial focus: never the Wine button
+        self.set_focus(box)
         view = Adw.ToolbarView(content=box)
         view.add_top_bar(Adw.HeaderBar())
         self.set_child(view)
@@ -67,8 +71,11 @@ class ControllerDialog(Adw.Dialog):
             cell.remove_css_class("lit")
 
     def _release(self, *_) -> None:
-        self._watcher.on_event = None
-        self._watcher.on_devices = None
+        w = self._watcher
+        if w.on_event == self._cbs[0]:
+            w.on_event = None
+        if w.on_devices == self._cbs[1]:
+            w.on_devices = None
 
     def _open_wine(self, *_) -> None:
         try:

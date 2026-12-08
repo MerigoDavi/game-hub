@@ -43,15 +43,19 @@ class GamepadWatcher:
         self.on_devices: Callable[[list[str]], None] | None = None
         self.can_forward = can_forward or (lambda: True)
         self._devices: list = []
-        self._axes = {"leftx": 0.0, "lefty": 0.0}
+        self._axes: dict = {}  # device -> {"leftx": v, "lefty": v}
+        self._down: dict = {}  # device -> set of held button names
+        self._handlers: dict = {}  # device -> [handler ids]
+        self._mon_handlers: list[int] = []
         self._held: str | None = None  # stick direction currently held
         self._timer = 0
         self._monitor = monitor
         if monitor is None and Manette is not None:
             self._monitor = Manette.Monitor.new()
         if self._monitor is not None:
-            self._monitor.connect("device-connected", lambda _m, d: self._add(d))
-            self._monitor.connect("device-disconnected", lambda _m, d: self._remove(d))
+            self._mon_handlers = [
+                self._monitor.connect("device-connected", lambda _m, d: self._add(d)),
+                self._monitor.connect("device-disconnected", lambda _m, d: self._remove(d))]
             it = self._monitor.iterate()
             while True:
                 ok, dev = it.next()
@@ -71,18 +75,50 @@ class GamepadWatcher:
         if dev in self._devices:
             return
         self._devices.append(dev)
-        dev.connect("button-press-event", lambda _d, ev: self._button(ev, "down"))
-        dev.connect("button-release-event", lambda _d, ev: self._button(ev, "up"))
-        dev.connect("absolute-axis-event", lambda _d, ev: self._absolute(ev))
-        dev.connect("hat-axis-event", lambda _d, ev: self._hat(ev))
+        self._axes[dev] = {"leftx": 0.0, "lefty": 0.0}
+        self._down[dev] = set()
+        self._handlers[dev] = [
+            dev.connect("button-press-event", lambda d, ev: self._button(d, ev, "down")),
+            dev.connect("button-release-event", lambda d, ev: self._button(d, ev, "up")),
+            dev.connect("absolute-axis-event", lambda d, ev: self._absolute(d, ev)),
+            dev.connect("hat-axis-event", lambda d, ev: self._hat(ev))]
         if announce:
             self._devices_changed()
 
     def _remove(self, dev) -> None:
         if dev in self._devices:
             self._devices.remove(dev)
-            self._stop_stick()
+            self._disconnect(dev)
+            for name in sorted(self._down.pop(dev, ())):
+                self._event(name, "up")  # nothing may stay lit for a pad that left
+            self._axes.pop(dev, None)
+            self._stick_changed()
             self._devices_changed()
+
+    def _disconnect(self, dev) -> None:
+        for hid in self._handlers.pop(dev, []):
+            try:
+                dev.disconnect(hid)
+            except Exception:
+                pass
+
+    def close(self) -> None:
+        """Drop every handler and timer; the watcher is dead afterwards."""
+        self._stop_timer()
+        self._held = None
+        for dev in list(self._devices):
+            self._disconnect(dev)
+        self._devices.clear()
+        self._axes.clear()
+        self._down.clear()
+        if self._monitor is not None:
+            for hid in self._mon_handlers:
+                try:
+                    self._monitor.disconnect(hid)
+                except Exception:
+                    pass
+        self._mon_handlers = []
+        self.on_event = self.on_devices = None
 
     def _devices_changed(self) -> None:
         if self.on_devices:
@@ -97,11 +133,13 @@ class GamepadWatcher:
         if action and self.can_forward():
             self.on_action(action)
 
-    def _button(self, ev, state: str) -> None:
+    def _button(self, dev, ev, state: str) -> None:
         ok, code = ev.get_button()
         name = BUTTON_NAMES.get(code) if ok else None
         if name is None:
             return
+        held = self._down.setdefault(dev, set())
+        held.add(name) if state == "down" else held.discard(name)
         self._event(name, state)
         if state == "down":
             self._forward(padmap.action_for(name))
@@ -118,18 +156,23 @@ class GamepadWatcher:
             self._event(name, "down")
             self._forward(padmap.action_for(name))
 
-    def _absolute(self, ev) -> None:
+    def _absolute(self, dev, ev) -> None:
         ok, axis, value = ev.get_absolute()
         name = AXIS_NAMES.get(axis) if ok else None
-        if name in self._axes:
-            self._axes[name] = value
+        axes = self._axes.get(dev)
+        if axes is not None and name in axes:
+            axes[name] = value
             self._stick_changed()
 
     # ---- left stick: one action on crossing the dead zone, then slow repeat ----
     def _stick_dir(self) -> str | None:
-        x, y = self._axes["leftx"], self._axes["lefty"]
-        axis, value = ("leftx", x) if abs(x) >= abs(y) else ("lefty", y)
-        return padmap.axis_to_dir(axis, value)
+        for axes in self._axes.values():
+            x, y = axes["leftx"], axes["lefty"]
+            axis, value = ("leftx", x) if abs(x) >= abs(y) else ("lefty", y)
+            direction = padmap.axis_to_dir(axis, value)
+            if direction:
+                return direction
+        return None
 
     def _stick_changed(self) -> None:
         new = self._stick_dir()
@@ -148,6 +191,11 @@ class GamepadWatcher:
         if not self._held:
             self._timer = 0
             return False
+        if not self.can_forward():  # blocked: regaining focus needs a fresh crossing
+            self._event(f"stick-{self._held}", "up")
+            self._held = None
+            self._timer = 0
+            return False
         self._forward(self._held)
         self._timer = GLib.timeout_add(REPEAT_MS, self._repeat)
         return False
@@ -156,7 +204,3 @@ class GamepadWatcher:
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
-
-    def _stop_stick(self) -> None:
-        self._axes = {"leftx": 0.0, "lefty": 0.0}
-        self._stick_changed()

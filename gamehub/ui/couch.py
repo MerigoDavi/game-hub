@@ -1,7 +1,7 @@
 """Couch mode: fullscreen, bigger cards, and the whole hub driven by a game pad."""
 from __future__ import annotations
 
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 DIRECTIONS = {
     "up": Gtk.DirectionType.UP, "down": Gtk.DirectionType.DOWN,
@@ -29,18 +29,22 @@ class Couch:
         if self.on_change:
             self.on_change(on)  # the window rebuilds the shelf at the new card size
         if on:
-            self._focus_first()
+            GLib.idle_add(self._focus_first)  # after the shelf's own refocus
 
     def toggle(self) -> None:
         self.set_active(not self.active)
 
-    def _focus_first(self) -> None:
-        if self.window.get_focus() is None or not self.window.get_focus().is_visible():
+    def _focus_first(self) -> bool:
+        focus = self.window.get_focus()
+        if focus is None or not focus.is_visible() or not focus.get_mapped():
             self.window.child_focus(Gtk.DirectionType.TAB_FORWARD)
+        return False
 
     def handle(self, action: str) -> None:
         """One pad action (see padmap). Dialogs take priority over the shelf."""
         dialog = self.window.get_visible_dialog()
+        if getattr(dialog, "owns_pad", False):
+            return  # the pad test needs every button; the dialog closes by mouse/Escape
         if action == "menu":
             if dialog is None:
                 self.toggle()

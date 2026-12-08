@@ -12,6 +12,7 @@ from gamehub.core.monitor import is_unity
 from gamehub.ui.hero import KenBurnsPicture, load_texture
 
 CARD_W, CARD_H = 150, 225
+ADD_KEY = "\0add"  # _focus_gid value while "+ Adicionar" holds focus
 SIG = (GObject.SignalFlags.RUN_FIRST, None, (str,))
 
 
@@ -52,6 +53,7 @@ class Shelf(Gtk.ScrolledWindow):
         self.play_blocked = False  # set by the window while an install runs
         self.couch = False  # couch mode: bigger cards, no menu buttons in the focus path
         self._plays: dict[str, Gtk.Widget] = {}
+        self._add_btn: Gtk.Widget | None = None
         self._focus_gid: str | None = None  # last card that had keyboard/pad focus
 
     def _size(self) -> tuple[int, int]:
@@ -101,7 +103,7 @@ class Shelf(Gtk.ScrolledWindow):
         self._box.append(self._make_add())
         self.select(selected, emit=False)
         keep = self._focus_gid
-        if self.couch and keep in self._plays:  # a rebuild must not drop the pad's place
+        if self.couch and (keep in self._plays or keep == ADD_KEY):  # a rebuild must not drop the pad's place
             GLib.idle_add(self._refocus, keep)
 
     def select(self, game_id: str | None, emit: bool = True) -> None:
@@ -120,6 +122,10 @@ class Shelf(Gtk.ScrolledWindow):
         label = Gtk.Label(label="+ Adicionar")
         btn.set_child(label)
         btn.connect("clicked", lambda *_: self.emit("add-requested"))
+        focus = Gtk.EventControllerFocus()
+        focus.connect("enter", lambda *_: setattr(self, "_focus_gid", ADD_KEY))
+        btn.add_controller(focus)
+        self._add_btn = btn
         return btn
 
     def _make_card(self, game) -> Gtk.Widget:
@@ -181,7 +187,7 @@ class Shelf(Gtk.ScrolledWindow):
         return wrap
 
     def _refocus(self, game_id: str) -> bool:
-        play = self._plays.get(game_id)
+        play = self._add_btn if game_id == ADD_KEY else self._plays.get(game_id)
         if play is not None:
             play.grab_focus()
         return False
