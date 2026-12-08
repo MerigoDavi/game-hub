@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: game-hub\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 14:49-0300\n"
+"POT-Creation-Date: 2026-12-08 14:58-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -772,6 +772,12 @@ msgstr ""
 msgid "Tempo de jogo"
 msgstr ""
 
+msgid "Sobre"
+msgstr ""
+
+msgid "Menu"
+msgstr ""
+
 msgid "Prateleira"
 msgstr ""
 
@@ -784,13 +790,10 @@ msgstr ""
 msgid "Lista"
 msgstr ""
 
-msgid "Visualização"
-msgstr ""
-
 msgid "Ordenar por"
 msgstr ""
 
-msgid "Sobre"
+msgid "Escolher um jogo ao acaso"
 msgstr ""
 
 msgid "Modo sofá (F11)"

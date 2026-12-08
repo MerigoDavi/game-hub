@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: game-hub\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 14:49-0300\n"
+"POT-Creation-Date: 2026-12-08 14:58-0300\n"
 "PO-Revision-Date: 2026-12-07 22:00-0300\n"
 "Last-Translator: Game Hub\n"
 "Language-Team: English\n"
@@ -785,6 +785,12 @@ msgstr "Recently played"
 msgid "Tempo de jogo"
 msgstr "Play time"
 
+msgid "Sobre"
+msgstr "About"
+
+msgid "Menu"
+msgstr "Menu"
+
 msgid "Prateleira"
 msgstr "Shelf"
 
@@ -797,14 +803,11 @@ msgstr "Compact grid"
 msgid "Lista"
 msgstr "List"
 
-msgid "Visualização"
-msgstr "View"
-
 msgid "Ordenar por"
 msgstr "Sort by"
 
-msgid "Sobre"
-msgstr "About"
+msgid "Escolher um jogo ao acaso"
+msgstr "Pick a random game"
 
 msgid "Modo sofá (F11)"
 msgstr "Couch mode (F11)"
@@ -1138,3 +1141,6 @@ msgstr "Could not save this option"
 
 msgid "Garrafa ajustada para desempenho máximo"
 msgstr "Bottle tuned for maximum performance"
+
+#~ msgid "Visualização"
+#~ msgstr "View"

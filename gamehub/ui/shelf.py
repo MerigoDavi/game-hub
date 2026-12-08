@@ -17,7 +17,7 @@ from gamehub.i18n import _
 
 CARD_W, CARD_H = 150, 225
 LAYOUTS = ("shelf", "grid", "compact", "list")
-_SCALE = {"grid": 1.3, "compact": 0.75}
+_SCALE = {"grid": 1.75, "compact": 0.75}
 ADD_KEY = "\0add"  # _focus_gid value while "+ Adicionar" holds focus
 SIG = (GObject.SignalFlags.RUN_FIRST, None, (str,))
 

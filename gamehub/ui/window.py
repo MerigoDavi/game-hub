@@ -4,6 +4,7 @@ import dataclasses
 import logging
 from datetime import datetime
 import shutil
+import random
 import threading
 import zipfile
 import uuid
@@ -119,17 +120,32 @@ class MainWindow(Adw.ApplicationWindow):
         layout_action.connect("change-state", self._on_layout)
         self.add_action(layout_action)
         self._layout_action = layout_action
-        layout_menu = Gio.Menu()
-        for label, value in ((_("Prateleira"), "shelf"), (_("Grade"), "grid"),
-                             (_("Grade compacta"), "compact"), (_("Lista"), "list")):
-            layout_menu.append(label, f"win.layout('{value}')")
         menu = Gio.Menu()
-        menu.append_section(_("Visualização"), layout_menu)
-        menu.append_section(_("Ordenar por"), sort_menu)
         menu.append(_("Testar controle"), "win.test-controller")
         menu.append(_("Preferências da garrafa"), "app.bottle-prefs")
         menu.append(_("Sobre"), "app.about")
-        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
+        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu,
+                                       tooltip_text=_("Menu")))
+        # the everyday choices get their own buttons: layout, order, a random pick
+        layouts = Gtk.Box()
+        layouts.add_css_class("linked")
+        for n, (value, icon, label) in enumerate((
+                ("shelf", "view-paged-symbolic", _("Prateleira")),
+                ("grid", "view-grid-symbolic", _("Grade")),
+                ("compact", "view-app-grid-symbolic", _("Grade compacta")),
+                ("list", "view-list-symbolic", _("Lista"))), start=1):
+            layouts.append(Gtk.ToggleButton(
+                icon_name=icon, action_name="win.layout",
+                action_target=GLib.Variant("s", value),
+                tooltip_text=f"{label} (Ctrl+{n})"))
+        header.pack_start(layouts)
+        sort_btn = Gtk.MenuButton(icon_name="view-sort-descending-symbolic",
+                                  menu_model=sort_menu, tooltip_text=_("Ordenar por"))
+        header.pack_end(sort_btn)
+        shuffle = Gtk.Button(icon_name="media-playlist-shuffle-symbolic",
+                             tooltip_text=_("Escolher um jogo ao acaso"))
+        shuffle.connect("clicked", lambda *_: self.pick_random())
+        header.pack_end(shuffle)
         couch_btn = Gtk.Button(icon_name="view-fullscreen-symbolic",
                                tooltip_text=_("Modo sofá (F11)"))
         couch_btn.connect("clicked", lambda *_: self.couch.toggle())
@@ -159,6 +175,11 @@ class MainWindow(Adw.ApplicationWindow):
             Gtk.ShortcutTrigger.parse_string("<Control>f"),
             Gtk.CallbackAction.new(lambda *_: search_btn.set_active(True) or
                                    self.search_entry.grab_focus() or True)))
+        for n, value in enumerate(LAYOUTS, start=1):
+            sc = Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string(f"<Control>{n}"),
+                                  Gtk.NamedAction.new("win.layout"))
+            sc.set_arguments(GLib.Variant("s", value))
+            shortcuts.add_shortcut(sc)
         shortcuts.add_shortcut(Gtk.Shortcut.new(
             Gtk.ShortcutTrigger.parse_string("F11"),
             Gtk.CallbackAction.new(self._f11)))
@@ -1331,6 +1352,18 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast(_("Aguarde a operação atual terminar para jogar"))
         elif game:
             self.runner.play(game)
+
+    def pick_random(self) -> None:
+        """Select a random installed game (one not already selected when possible)."""
+        games = [g for g in self.lib.games() if g.status == "ok"]
+        others = [g for g in games if g.id != self.selected] or games
+        if others:
+            gid = random.choice(others).id
+            self.shelf.select(gid, emit=False)
+            self.select(gid)
+            play = self.shelf._plays.get(gid)
+            if play is not None and play.get_mapped():
+                play.grab_focus()  # scrolls the card into view
 
     def _on_layout(self, action, value) -> None:
         action.set_state(value)
