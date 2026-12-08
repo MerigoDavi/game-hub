@@ -15,6 +15,10 @@ Windows com o mínimo de cliques. Por baixo ele usa o [Bottles](https://usebottl
 - Se o jogo fecha logo ao abrir, o hub mostra um **diagnóstico** com dicas tiradas dos logs.
 - Tempo jogado e "jogado por último" em cada jogo; ordene por Recentes, Nome ou Tempo jogado.
 - Busca, favoritos e categorias fixas (Jogando, Quero jogar, Terminados).
+- Quatro visualizações, com botões no topo (Ctrl+1 a Ctrl+4): **Prateleira**, **Grade**
+  de capas grandes, **Grade compacta** e **Lista** no estilo Steam.
+- **Roleta**: sorteia um jogo numa roleta de capas, filtrando por marcação
+  (por exemplo, só os não terminados).
 - Tamanho de cada jogo e total em disco, com aviso antes de instalar sem espaço.
 - Disponível em português e em inglês (o idioma segue o do sistema).
 
@@ -62,12 +66,18 @@ Com uma chave do SteamGridDB nas Preferências da garrafa, as capas vêm de lá.
 
 ## Conquistas
 
-Lista no estilo Steam: ícone, nome, descrição, data e % global. O card mostra o progresso
-("12/40") e o hub avisa na hora em que uma conquista é desbloqueada. Ele lê os arquivos que
-os próprios jogos ou emuladores de Steam gravam na garrafa (Goldberg/GSE `achievements.json`,
-CODEX/RUNE `achievements.ini`). É só leitura: o hub nunca desbloqueia nem altera conquistas.
-Nome, descrição e ícones vêm da página pública da Steam; a chave da API Steam (opcional)
-traz o esquema completo. Jogos que não gravam esses arquivos aparecem como "Sem conquistas".
+Botão **Conquistas** no destaque do jogo, com a contagem ("2/50"), uma barra de progresso
+e a imagem da última conquista. A tela de conquistas tem lista ou grade de imagens, filtro
+(todas / desbloqueadas / bloqueadas), selo de raridade pela % global e um botão para revelar
+as descrições secretas. O hub avisa na hora em que uma conquista é desbloqueada.
+
+Ele lê os arquivos que os próprios jogos ou emuladores de Steam gravam (Goldberg/GSE
+`achievements.json` e `steam_settings/`, CODEX/RUNE `achievements.ini`,
+`SteamData/user_stats.ini`). Quando o jogo traz a lista completa com imagens em
+`steam_settings/`, o total e as imagens aparecem na hora, sem internet; senão, nome,
+descrição e ícones vêm da página pública da Steam (a chave da API Steam é opcional).
+É só leitura: o hub nunca desbloqueia nem altera conquistas. Cópias sem sistema de
+conquistas não mostram o botão.
 
 ## Distros suportadas
 

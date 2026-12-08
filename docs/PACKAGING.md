@@ -6,7 +6,7 @@ Everything below is prepared in the repo but nothing is published yet.
 1. Create an account at https://aur.archlinux.org and add an SSH public key to your profile.
 2. Add the matching private key as the GitHub secret `AUR_SSH_KEY` (repo Settings > Secrets > Actions).
 3. First upload by hand: `git clone ssh://aur@aur.archlinux.org/game-hub.git`, then after tagging
-   run `packaging/aur/update-aur.sh 0.2.0`, copy `PKGBUILD` and `.SRCINFO` into the clone, commit, push.
+   run `packaging/aur/update-aur.sh 0.3.0`, copy `PKGBUILD` and `.SRCINFO` into the clone, commit, push.
 4. After that the `aur` CI job pushes on every `v*` tag (skipped when the secret is missing).
 
 ## Copr

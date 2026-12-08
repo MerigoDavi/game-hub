@@ -1,6 +1,6 @@
 # Maintainer: MerigoDavi <https://github.com/MerigoDavi>
 pkgname=game-hub
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc="Instale e jogue jogos de Windows com poucos cliques (GTK4 + Bottles)"
 arch=('any')
