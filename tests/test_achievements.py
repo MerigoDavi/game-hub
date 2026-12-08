@@ -323,3 +323,15 @@ def test_notify_body_is_markup_escaped(monkeypatch):
     monkeypatch.setattr(ach.subprocess, "Popen", lambda argv, **kw: seen.append(argv))
     ach._notify("T", "A <b>&</b>", None)
     assert seen[0][-1] == "A &lt;b&gt;&amp;&lt;/b&gt;"
+
+
+def test_decode_utf16le_without_bom():
+    from gamehub.core.achievements import _decode
+    assert _decode("[ACH_A]\nAchieved=1\n".encode("utf-16-le")).startswith("[ACH_A]")
+
+
+def test_keyless_summary_capped_at_total():
+    from gamehub.core.achievements import AchievementInfo, Unlock, summary
+    infos = [AchievementInfo("", f"Nome {i}", "", "", "", False, None) for i in range(2)]
+    unlocks = {f"ACH_{i}": Unlock(f"ACH_{i}", None) for i in range(5)}
+    assert summary(infos, unlocks) == (2, 2)

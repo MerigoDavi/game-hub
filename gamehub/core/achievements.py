@@ -82,6 +82,8 @@ def _decode(raw: bytes) -> str:
         return raw.decode("utf-16", errors="replace")
     if raw[:3] == b"\xef\xbb\xbf":
         return raw.decode("utf-8-sig", errors="replace")
+    if len(raw) >= 2 and raw[1:2] == b"\x00" and raw[:1] != b"\x00":
+        return raw.decode("utf-16-le", errors="replace")  # UTF-16LE without a BOM
     return raw.decode("utf-8", errors="replace")
 
 
@@ -196,7 +198,7 @@ def summary(infos: list[AchievementInfo], unlocks: dict[str, Unlock]) -> tuple[i
     if not infos:
         return len(unlocks), 0
     if _keyless_unmatched(infos, unlocks):
-        return len(unlocks), len(infos)
+        return min(len(unlocks), len(infos)), len(infos)
     return len(_match(infos, unlocks)), len(infos)
 
 
@@ -256,7 +258,7 @@ def _notify(title: str, body: str, icon: Path | None) -> None:
     if icon is not None:
         argv += ["-i", str(icon)]
     try:
-        subprocess.Popen(argv + [title, _escape(body)], stdin=subprocess.DEVNULL,
+        subprocess.Popen(argv + ["--", title, _escape(body)], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         pass

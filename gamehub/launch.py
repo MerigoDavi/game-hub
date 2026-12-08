@@ -18,7 +18,7 @@ from gamehub.core.session import play as _play
 
 def _notify(message: str) -> None:
     try:
-        subprocess.run(["notify-send", "--app-name=Game Hub", "Game Hub", message],
+        subprocess.run(["notify-send", "--app-name=Game Hub", "--", "Game Hub", message],
                        check=False, timeout=10)
     except (OSError, subprocess.SubprocessError):
         print(message, file=sys.stderr)
@@ -29,7 +29,7 @@ def _ask_force(message: str) -> bool:
     try:
         out = subprocess.run(
             ["notify-send", "--app-name=Game Hub", "--wait", "--expire-time=15000",
-             "--action=force=Forçar abrir", "Game Hub", message],
+             "--action=force=Forçar abrir", "--", "Game Hub", message],
             capture_output=True, text=True, check=False, timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
         return False
