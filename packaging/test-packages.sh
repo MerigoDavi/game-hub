@@ -59,7 +59,7 @@ for d in "${DISTROS[@]}"; do
       mkdir -p ~/rpmbuild/SOURCES
       mkdir /tmp/t && cp -r /build /tmp/t/game-hub-$VERSION
       tar -C /tmp/t -czf ~/rpmbuild/SOURCES/game-hub-$VERSION.tar.gz game-hub-$VERSION
-      cd /build && rpmbuild -bb packaging/rpm/game-hub.spec >/dev/null
+      cd /build && rpmbuild --define '_topdir /root/rpmbuild' -bb packaging/rpm/game-hub.spec >/dev/null
       dnf install -y -q ~/rpmbuild/RPMS/noarch/game-hub-*.rpm >/dev/null
       rpm -q --recommends game-hub
       bash /check.sh" ;;
@@ -70,7 +70,7 @@ for d in "${DISTROS[@]}"; do
       mkdir -p ~/rpmbuild/SOURCES
       mkdir /tmp/t && cp -r /build /tmp/t/game-hub-$VERSION
       tar -C /tmp/t -czf ~/rpmbuild/SOURCES/game-hub-$VERSION.tar.gz game-hub-$VERSION
-      cd /build && rpmbuild -bb packaging/rpm/game-hub.spec >/dev/null
+      cd /build && rpmbuild --define '_topdir /root/rpmbuild' -bb packaging/rpm/game-hub.spec >/dev/null
       zypper -q --non-interactive --no-gpg-checks install --allow-unsigned-rpm ~/rpmbuild/RPMS/noarch/game-hub-*.rpm
       rpm -q --requires game-hub | grep -i typelib
       rpm -q --recommends game-hub
