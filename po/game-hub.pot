@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: game-hub\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 22:39-0300\n"
+"POT-Creation-Date: 2026-12-08 14:41-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -31,6 +31,15 @@ msgid "Conquista secreta"
 msgstr ""
 
 msgid "Conquista desbloqueada"
+msgstr ""
+
+msgid "Ultra rara"
+msgstr ""
+
+msgid "Rara"
+msgstr ""
+
+msgid "Incomum"
 msgstr ""
 
 msgid "Formato de imagem não suportado"
@@ -360,7 +369,29 @@ msgstr ""
 msgid "Este jogo não grava conquistas que o Game Hub consiga ler."
 msgstr ""
 
+msgid "Todas"
+msgstr ""
+
+msgid "Desbloqueadas"
+msgstr ""
+
+msgid "Bloqueadas"
+msgstr ""
+
+#, python-format, python-brace-format
+msgid "{percent}% dos jogadores"
+msgstr ""
+
 msgid "Conquistas"
+msgstr ""
+
+msgid "Mostrar descrições secretas"
+msgstr ""
+
+msgid "Ver em grade"
+msgstr ""
+
+msgid "Nada aqui com esse filtro."
 msgstr ""
 
 msgid "Sem conquistas"
@@ -378,12 +409,11 @@ msgid_plural "{done} desbloqueadas"
 msgstr[0] ""
 msgstr[1] ""
 
-#, python-brace-format
-msgid "Desbloqueada {when}"
+msgid "Ver em lista"
 msgstr ""
 
-#, python-format, python-brace-format
-msgid "{percent}% dos jogadores"
+#, python-brace-format
+msgid "Desbloqueada {when}"
 msgstr ""
 
 msgid "Adicionar jogo"
@@ -565,6 +595,13 @@ msgid "Copiar log"
 msgstr ""
 
 msgid "Copiado"
+msgstr ""
+
+msgid "Ver conquistas"
+msgstr ""
+
+#, python-brace-format
+msgid "Última: {name}"
 msgstr ""
 
 msgid "Jogando… · Forçar abrir"

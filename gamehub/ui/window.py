@@ -35,14 +35,14 @@ from gamehub.ui.controller_dialog import ControllerDialog
 from gamehub.ui.couch import Couch
 from gamehub.ui.gamepad import GamepadWatcher
 from gamehub.ui.add_dialog import AddDialog, ArtFetch
-from gamehub.ui.hero import Hero
+from gamehub.ui.hero import Hero, KenBurnsPicture
 from gamehub.ui.bottle_dialog import BottleDialog
 from gamehub.ui.achievements_dialog import AchievementsDialog
 from gamehub.ui.diagnose_dialog import DiagnoseDialog
 from gamehub.ui.properties_dialog import PropertiesDialog
 from gamehub.core import monitor
 from gamehub.ui.runner import GameRunner
-from gamehub.ui.shelf import Shelf
+from gamehub.ui.shelf import Shelf, art_mtime
 from gamehub.ui.uninstall_dialog import UninstallDialog
 
 log = logging.getLogger(__name__)
@@ -194,8 +194,13 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("cancel-install", lambda _w, gid: self._confirm_cancel_install(gid))
         self.hero.connect("force-requested", lambda _w, gid: self.force_play(gid))
         self.hero.connect("achievements-requested", lambda _w, gid: self.open_achievements(gid))
-        self._ach_found: dict[str, tuple[int, int]] = {}
+        self.connect("notify::is-active", lambda *_: self._update_motion())
+        self._ach_found: dict[str, achievements.Progress] = {}
         self._ach_ids: set[str] = set()
+        self._ach_prefetched: set[int] = set()
+        self._ach_icon_tried: set[str] = set()
+        self._ach_games: list = []
+        self._ach_timer = 0
         self.couch = Couch(self, self.shelf, on_change=lambda _on: self.refresh())
         self.gamepad = (GamepadWatcher(self.couch.handle, None, self._pad_allowed)
                         if GamepadWatcher.available() else None)
@@ -1134,32 +1139,81 @@ class MainWindow(Adw.ApplicationWindow):
             self.toasts.add_toast(toast)
 
     def _load_achievement_cards(self, games) -> None:
-        """Card progress from the cached schema, off the UI thread (it reads the bottle)."""
-        ok = [g for g in games if g.status == "ok"]
+        """Card progress, debounced: a burst of refreshes reads the bottle once."""
+        self._ach_games = [g for g in games if g.status == "ok"]
+        if getattr(self, "_ach_timer", 0):
+            return
+        self._ach_timer = GLib.timeout_add(250, self._run_achievement_cards)
+
+    def _run_achievement_cards(self) -> bool:
+        self._ach_timer = 0
+        ok = self._ach_games
         cfg = self.cfg
         self._ach_gen = gen = getattr(self, "_ach_gen", 0) + 1
+        tried = self._ach_prefetched  # app ids whose Steam list we asked for this session
 
-        def work() -> None:
+        def scan(games):
             found, ids = {}, set()
-            for g in ok:
+            for g in games:
                 try:
-                    if achievements.find_appid(g) is not None:
+                    if achievements.trackable(g, cfg, achievements.find_appid(g)):
                         ids.add(g.id)
-                    got = achievements.card_summary(g, cfg)
+                    got = achievements.progress(g, cfg)
                 except Exception:
                     got = None
                 if got is not None:
                     found[g.id] = got
+            return found, ids
 
-            def apply() -> bool:
-                if gen == self._ach_gen:  # a newer rebuild superseded this one
-                    self._ach_found, self._ach_ids = found, ids
-                    self.shelf.set_achievements(found)
-                    self._hero_achievements()
-                return False
-            GLib.idle_add(apply)
+        def work() -> None:
+            found, ids = scan(ok)
+            GLib.idle_add(apply, found, ids)
+            # games with an emulator but no total yet: ask Steam once per session
+            fetched = False
+            for g in ok:
+                appid = achievements.find_appid(g)
+                if g.id not in ids or appid is None or appid in tried:
+                    continue
+                if steamschema.cached(appid, cfg.achievements_dir):
+                    continue
+                tried.add(appid)
+                infos = steamschema.fetch(appid, key=cfg.steam_api_key,
+                                          fetch=steamschema.urlopen_get,
+                                          cache_dir=cfg.achievements_dir)
+                fetched = fetched or bool(infos)
+            for g in ok:  # the hero shows the latest unlock's picture: make sure it is here
+                p = found.get(g.id)
+                if (p is not None and p.unlocked and p.last_icon is None
+                        and g.id not in self._ach_icon_tried):
+                    self._ach_icon_tried.add(g.id)
+                    self._fetch_last_icon(g)
+                    fetched = True
+            if fetched:
+                found, ids = scan(ok)
+                GLib.idle_add(apply, found, ids)
+
+        def apply(found, ids) -> bool:
+            if gen == self._ach_gen:  # a newer rebuild superseded this one
+                self._ach_found, self._ach_ids = found, ids
+                self.shelf.set_achievements(
+                    {gid: (p.unlocked, p.total) for gid, p in found.items()})
+                self._hero_achievements()
+            return False
         if ok:
             threading.Thread(target=work, daemon=True).start()
+        return False
+
+    def _fetch_last_icon(self, game) -> None:
+        """Download the Steam icon of the most recent unlock (worker thread)."""
+        cfg = self.cfg
+        appid = achievements.find_appid(game)
+        if appid is None:
+            return
+        infos = achievements.schema(game, cfg, appid)
+        rows = achievements.build_rows(infos, achievements.read_unlocks(game, cfg, appid))
+        for r in rows[:1]:
+            if r.unlocked and r.icon:
+                steamschema.download_icon(r.icon, cfg.achievements_dir, steamschema.icon_fetch)
 
     def _hero_achievements(self) -> None:
         gid = self.selected
@@ -1355,7 +1409,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.stack.set_visible_child_name(page)
         self.shelf.play_blocked = self._busy  # no playing while an install/uninstall runs
         self.hero.set_blocked(self._busy_label if self._busy else None)
-        self.shelf.set_games(shown, self.selected)
+        self.shelf.set_games(games + queued, self.selected, {g.id for g in shown})
         self._load_achievement_cards(games)
         known = [g.size_bytes for g in games if g.status == "ok" and g.size_bytes > 0]
         count = sum(1 for g in games if g.status == "ok")
@@ -1365,6 +1419,11 @@ class MainWindow(Adw.ApplicationWindow):
                 size=fmt.size(sum(known)))
             if count and known else "")
         self._update_hero()
+        self._update_motion()
+
+    def _update_motion(self) -> None:
+        """No slow zoom while a game runs or the hub is in the background."""
+        KenBurnsPicture.set_paused(bool(self.runner.running) or not self.is_active())
 
     def _update_hero(self) -> None:
         game = self.lib.get(self.selected) if self.selected else None
@@ -1372,7 +1431,7 @@ class MainWindow(Adw.ApplicationWindow):
             return
         shown = getattr(self, "_hero_key", None)
         key = (game.id, game.art.hero, game.art.logo, game.last_played, game.playtime_s,
-               datetime.now().date())
+               datetime.now().date(), art_mtime(game.art.hero), art_mtime(game.art.logo))
         last = self.lib.last_played_game()
         if key != shown:
             self._hero_key = key

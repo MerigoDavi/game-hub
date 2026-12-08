@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: game-hub\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 22:39-0300\n"
+"POT-Creation-Date: 2026-12-08 14:41-0300\n"
 "PO-Revision-Date: 2026-12-07 22:00-0300\n"
 "Last-Translator: Game Hub\n"
 "Language-Team: English\n"
@@ -29,6 +29,15 @@ msgstr "Secret achievement"
 
 msgid "Conquista desbloqueada"
 msgstr "Achievement unlocked"
+
+msgid "Ultra rara"
+msgstr "Ultra rare"
+
+msgid "Rara"
+msgstr "Rare"
+
+msgid "Incomum"
+msgstr "Uncommon"
 
 msgid "Formato de imagem não suportado"
 msgstr "Unsupported image format"
@@ -365,8 +374,30 @@ msgstr ""
 msgid "Este jogo não grava conquistas que o Game Hub consiga ler."
 msgstr "This game does not store achievements that Game Hub can read."
 
+msgid "Todas"
+msgstr "All"
+
+msgid "Desbloqueadas"
+msgstr "Unlocked"
+
+msgid "Bloqueadas"
+msgstr "Locked"
+
+#, python-format, python-brace-format
+msgid "{percent}% dos jogadores"
+msgstr "{percent}% of players"
+
 msgid "Conquistas"
 msgstr "Achievements"
+
+msgid "Mostrar descrições secretas"
+msgstr "Show secret descriptions"
+
+msgid "Ver em grade"
+msgstr "Grid view"
+
+msgid "Nada aqui com esse filtro."
+msgstr "Nothing here with this filter."
 
 msgid "Sem conquistas"
 msgstr "No achievements"
@@ -383,13 +414,12 @@ msgid_plural "{done} desbloqueadas"
 msgstr[0] "{done} unlocked"
 msgstr[1] "{done} unlocked"
 
+msgid "Ver em lista"
+msgstr "List view"
+
 #, python-brace-format
 msgid "Desbloqueada {when}"
 msgstr "Unlocked {when}"
-
-#, python-format, python-brace-format
-msgid "{percent}% dos jogadores"
-msgstr "{percent}% of players"
 
 msgid "Adicionar jogo"
 msgstr "Add game"
@@ -579,6 +609,13 @@ msgstr "Copy log"
 
 msgid "Copiado"
 msgstr "Copied"
+
+msgid "Ver conquistas"
+msgstr "View achievements"
+
+#, python-brace-format
+msgid "Última: {name}"
+msgstr "Latest: {name}"
 
 msgid "Jogando… · Forçar abrir"
 msgstr "Playing… · Force open"

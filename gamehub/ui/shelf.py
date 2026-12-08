@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+
 from datetime import datetime
 
 import gi
@@ -16,6 +18,14 @@ from gamehub.i18n import _
 CARD_W, CARD_H = 150, 225
 ADD_KEY = "\0add"  # _focus_gid value while "+ Adicionar" holds focus
 SIG = (GObject.SignalFlags.RUN_FIRST, None, (str,))
+
+
+def art_mtime(path) -> int:
+    """A replaced cover keeps its path: its mtime tells the card to redraw."""
+    try:
+        return os.stat(path).st_mtime_ns if path else 0
+    except OSError:
+        return 0
 
 
 class Shelf(Gtk.ScrolledWindow):
@@ -92,7 +102,24 @@ class Shelf(Gtk.ScrolledWindow):
         GLib.timeout_add(500, finish)
         anim.play()
 
-    def set_games(self, games, selected: str | None) -> None:
+    def _key(self, games) -> tuple:
+        """Everything a card is drawn from: same key, same widgets."""
+        return (tuple((repr(g), art_mtime(g.art.cover)) for g in games), self.couch, self.play_blocked,
+                tuple(self.monitors), datetime.now().date())
+
+    def set_games(self, games, selected: str | None, visible: set[str] | None = None) -> None:
+        """Cards for `games`; only those in `visible` are shown. A search or view change
+        just hides cards, so typing never rebuilds widgets or reloads covers."""
+        key = self._key(games)
+        if key != getattr(self, "_built_key", None):
+            self._rebuild(games, selected)
+            self._built_key = key
+        else:
+            self.select(selected, emit=False)
+        for gid, card in self._cards.items():
+            card.set_visible(visible is None or gid in visible)
+
+    def _rebuild(self, games, selected: str | None) -> None:
         child = self._box.get_first_child()
         while child is not None:
             nxt = child.get_next_sibling()

@@ -393,3 +393,58 @@ def test_icon_file_local_and_cached(tmp_path):
     assert ach.icon_file(str(tmp_path / "missing.jpg"), tmp_path) is None
     assert ach.icon_file("", tmp_path) is None
     assert ach.icon_file("https://cdn.steamstatic.com/x.jpg", tmp_path) is None
+
+
+def test_user_stats_ini_in_game_folder(cfg):
+    g = _game(cfg)
+    p = cfg.drive_c / "Games/G/SteamData/user_stats.ini"
+    p.parent.mkdir(parents=True)
+    p.write_text('[ACHIEVEMENTS]\n"first" = {unlocked = true, time = 1700000000}\n'
+                 '"second" = {unlocked = false, time = 0}\n[STATS]\n"x" = {unlocked = true}\n')
+    got = ach.read_unlocks(g, cfg, APPID)
+    assert list(got) == ["first"]
+    assert got["first"].unlocked_at == datetime.fromtimestamp(1700000000)
+
+
+def test_schema_and_appid_found_next_to_plugin_dll(cfg):
+    g = _game(cfg, appid=None)
+    plug = cfg.drive_c / "Games/G/G_Data/Plugins/x86_64"
+    (plug / "steam_settings").mkdir(parents=True)
+    (plug / "steam_api64.dll").write_bytes(b"MZ")
+    (plug / "steam_settings/steam_appid.txt").write_text("480")
+    (plug / "steam_settings/achievements.json").write_text(json.dumps([{"name": "A"}]))
+    assert ach.find_appid(g) == 480
+    assert [i.api_name for i in ach.local_schema(g)] == ["A"]
+    assert ach.trackable(g, cfg, 480)
+
+
+def test_drm_free_copy_is_not_trackable(cfg):
+    g = _game(cfg)
+    assert not ach.trackable(g, cfg, APPID)
+
+
+def test_progress_reports_latest_unlock(cfg):
+    g = _game(cfg)
+    _local(cfg, [{"name": "ACH_A", "displayName": "Alpha", "icon": "achievement_images/a.jpg"},
+                 {"name": "ACH_B", "displayName": "Beta"}])
+    _goldberg(cfg, {"ACH_A": {"earned": True, "earned_time": 1700000500},
+                    "ACH_B": {"earned": True, "earned_time": 1700000000}})
+    p = ach.progress(g, cfg)
+    assert (p.unlocked, p.total, p.last_name) == (2, 2, "Alpha")
+    assert p.last_icon is not None and p.last_icon.name == "a.jpg"
+
+
+def test_rarity_bands():
+    assert ach.rarity(None) is None
+    assert ach.rarity(3.0)[0] == "ultra"
+    assert ach.rarity(12.0)[0] == "rare"
+    assert ach.rarity(30.0)[0] == "uncommon"
+    assert ach.rarity(70.0) is None
+
+
+def test_secret_row_keeps_real_text_for_reveal():
+    infos = [AchievementInfo("S", "Secret", "Beat the boss", "", "", True, None)]
+    (r,) = ach.build_rows(infos, {})
+    assert r.description == "Conquista secreta" and r.hidden_text == "Beat the boss"
+    (r,) = ach.build_rows(infos, {"S": Unlock("S", None)})
+    assert r.description == "Beat the boss" and r.hidden_text == ""

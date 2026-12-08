@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import os
+import weakref
+from collections import OrderedDict
+
 import gi
 
 gi.require_version("Gtk", "4.0")
@@ -13,17 +17,52 @@ KEN_BURNS_SECONDS = 20_000
 KEN_BURNS_MAX = 1.08
 
 
+_TEXTURES: "OrderedDict[tuple[str, int, int], Gdk.Texture]" = OrderedDict()
+_TEXTURE_CACHE = 48  # covers are small; a few heroes on top
+
+
 def load_texture(path: str | None) -> Gdk.Texture | None:
+    """Decoded once per file version and kept: rebuilding cards or switching games
+    must not hit the disk and the JPEG decoder again."""
     if not path:
         return None
     try:
-        return Gdk.Texture.new_from_filename(path)
+        st = os.stat(path)
+    except OSError:
+        return None
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    tex = _TEXTURES.get(key)
+    if tex is not None:
+        _TEXTURES.move_to_end(key)
+        return tex
+    try:
+        tex = Gdk.Texture.new_from_filename(str(path))
     except Exception:
         return None
+    _TEXTURES[key] = tex
+    while len(_TEXTURES) > _TEXTURE_CACHE:
+        _TEXTURES.popitem(last=False)
+    return tex
 
 
 class KenBurnsPicture(Gtk.Widget):
     """Draws a texture cover-fitted and slowly scaled around its center."""
+
+    _paused = False
+    _live: "weakref.WeakSet[KenBurnsPicture]" = weakref.WeakSet()
+
+    @classmethod
+    def set_paused(cls, paused: bool) -> None:
+        """Stop every slow zoom (a game is running, or the window is in the background):
+        the hub must not redraw frames while a game wants the GPU."""
+        if paused == cls._paused:
+            return
+        cls._paused = paused
+        for pic in list(cls._live):
+            if paused:
+                pic._anim.pause()
+            elif pic.get_mapped():
+                pic._start()
 
     def __init__(self, texture: Gdk.Texture, animate: bool = True, contain: bool = False):
         super().__init__(hexpand=animate, vexpand=animate)
@@ -37,8 +76,15 @@ class KenBurnsPicture(Gtk.Widget):
             target=Adw.CallbackAnimationTarget.new(self._set_scale),
         )
         if animate:
-            self.connect("map", lambda *_: self._anim.play())
+            KenBurnsPicture._live.add(self)
+            self.connect("map", lambda *_: None if KenBurnsPicture._paused else self._start())
             self.connect("unmap", lambda *_: self._anim.pause())
+
+    def _start(self) -> None:
+        if self._anim.get_state() == Adw.AnimationState.PAUSED:
+            self._anim.resume()  # play() would jump back to the first frame
+        else:
+            self._anim.play()
 
     def _set_scale(self, value: float) -> None:
         self._scale = value
@@ -85,6 +131,8 @@ class Hero(Gtk.Overlay):
         self._blocked: str | None = None
         self._ach_button: Gtk.Button | None = None
         self._ach_label: Gtk.Label | None = None
+        self._ach_icon: Gtk.Image | None = None
+        self._ach_bar: Gtk.ProgressBar | None = None
 
     def show_game(self, game, last_played: bool, running: bool = False,
                   info: str = "", achievements: tuple[int, int] | None = None) -> None:
@@ -107,16 +155,32 @@ class Hero(Gtk.Overlay):
         self._running = running
         self._apply_running()
 
-    def set_achievements(self, got: tuple[int, int] | None, available: bool = True) -> None:
-        """(unlocked, total) for the shown game. The button shows when the game has a
-        Steam app id (opening the list can fetch it) or when progress is known."""
+    def set_achievements(self, got, available: bool = True) -> None:
+        """Progress (achievements.Progress or None) for the shown game. The button shows
+        when something records the game's achievements or progress is known."""
         if self._ach_button is None:
             return
         self._ach_button.set_visible(available or got is not None)
-        self._ach_label.set_visible(got is not None)
-        if got is not None:
-            unlocked, total = got
-            self._ach_label.set_label(f"{unlocked}/{total}" if total else str(unlocked))
+        known = got is not None
+        self._ach_label.set_visible(known)
+        self._ach_bar.set_visible(known and got.total > 0)
+        tex = load_texture(str(got.last_icon)) if known and got.last_icon else None
+        if tex is not None:
+            self._ach_icon.set_from_paintable(tex)
+            self._ach_icon.add_css_class("ach-thumb")
+        else:
+            self._ach_icon.set_from_icon_name(icons.trophy())
+            self._ach_icon.remove_css_class("ach-thumb")
+        if not known:
+            self._ach_button.set_tooltip_text(_("Ver conquistas"))
+            return
+        self._ach_label.set_label(
+            f"{got.unlocked}/{got.total}" if got.total else str(got.unlocked))
+        if got.total:
+            self._ach_bar.set_fraction(min(1.0, got.unlocked / got.total))
+        self._ach_button.set_tooltip_text(
+            _("Última: {name}").format(name=got.last_name) if got.last_name
+            else _("Ver conquistas"))
 
     def set_blocked(self, blocked: str | None) -> None:
         """While an install/uninstall runs, Play is visibly disabled with this label."""
@@ -172,11 +236,22 @@ class Hero(Gtk.Overlay):
         btn.connect("clicked", lambda *_: self.emit(
             "force-requested" if self._running else "play-requested", game.id))
         ach_label = Gtk.Label()
-        ach_box = Gtk.Box(spacing=8)
-        ach_box.append(Gtk.Image(icon_name=icons.trophy()))
-        ach_box.append(Gtk.Label(label=_("Conquistas")))
-        ach_box.append(ach_label)
         ach_label.add_css_class("ach-count")
+        ach_icon = Gtk.Image(icon_name=icons.trophy(), pixel_size=24)
+        ach_icon.add_css_class("ach-icon")
+        ach_icon.set_overflow(Gtk.Overflow.HIDDEN)  # rounds the achievement picture
+        line = Gtk.Box(spacing=8)
+        line.append(Gtk.Label(label=_("Conquistas")))
+        line.append(ach_label)
+        ach_bar = Gtk.ProgressBar(visible=False)
+        ach_bar.add_css_class("ach-bar")
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
+                       valign=Gtk.Align.CENTER)
+        text.append(line)
+        text.append(ach_bar)
+        ach_box = Gtk.Box(spacing=10)
+        ach_box.append(ach_icon)
+        ach_box.append(text)
         ach = Gtk.Button(child=ach_box, visible=False, valign=Gtk.Align.CENTER)
         ach.add_css_class("hero-secondary")
         ach.connect("clicked", lambda *_: self.emit("achievements-requested", game.id))
@@ -186,5 +261,6 @@ class Hero(Gtk.Overlay):
         col.append(actions)
         self._button = btn
         self._ach_button, self._ach_label = ach, ach_label
+        self._ach_icon, self._ach_bar = ach_icon, ach_bar
         page.add_overlay(col)
         return page

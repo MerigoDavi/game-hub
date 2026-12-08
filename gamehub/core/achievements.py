@@ -7,6 +7,7 @@ import configparser
 import dataclasses
 import json
 import logging
+import os
 import re
 import subprocess
 import threading
@@ -45,6 +46,21 @@ class Row:
     icon: str
     icon_gray: str
     lock_known: bool = True
+    hidden_text: str = ""  # the real description of a locked secret one, shown on request
+
+
+RARITY = ((5.0, "ultra", N_("Ultra rara")), (15.0, "rare", N_("Rara")),
+          (40.0, "uncommon", N_("Incomum")))
+
+
+def rarity(percent: float | None) -> tuple[str, str] | None:
+    """(css name, label) from the share of players who have it; None when common/unknown."""
+    if percent is None:
+        return None
+    for limit, css, label in RARITY:
+        if percent <= limit:
+            return css, label
+    return None
 
 
 def row_icon_url(r: Row) -> str:
@@ -63,11 +79,11 @@ def _first_int(path: Path) -> int | None:
 def find_appid(game: Game) -> int | None:
     if game.steam_appid:
         return game.steam_appid
-    folder = Path(game.exe_path).parent
-    for p in (folder / "steam_appid.txt", folder / "steam_settings" / "steam_appid.txt"):
-        appid = _first_int(p)
-        if appid:
-            return appid
+    for folder in emu_dirs(game):
+        for p in (folder / "steam_appid.txt", folder / "steam_settings" / "steam_appid.txt"):
+            appid = _first_int(p)
+            if appid:
+                return appid
     return None
 
 
@@ -122,6 +138,64 @@ def _parse_ini(text: str) -> dict[str, datetime | None]:
     return out
 
 
+_STATS_LINE = re.compile(
+    r'^\s*"?([^"=]+?)"?\s*=\s*\{([^}]*)\}', re.M)
+
+
+def _parse_user_stats(text: str) -> dict[str, datetime | None]:
+    """SteamData/user_stats.ini: "api" = {unlocked = true, time = 1700000000}."""
+    out: dict[str, datetime | None] = {}
+    section = ""
+    for line in text.splitlines():
+        head = line.strip()
+        if head.startswith("[") and head.endswith("]"):
+            section = head[1:-1].strip().upper()
+            continue
+        if section != "ACHIEVEMENTS":
+            continue
+        m = _STATS_LINE.match(line)
+        if not m:
+            continue
+        fields = dict(
+            (k.strip().lower(), v.strip().strip('"').lower())
+            for k, _sep, v in (f.partition("=") for f in m.group(2).split(",")) if _sep)
+        if fields.get("unlocked") in ("true", "1"):
+            out[m.group(1).strip()] = _time(fields.get("time"))
+    return out
+
+
+_DLL_NAMES = ("steam_api.dll", "steam_api64.dll")
+_SCAN_DEPTH = 4
+_dir_cache: dict[str, list[Path]] = {}
+
+
+def emu_dirs(game: Game) -> list[Path]:
+    """Folders where an emulator keeps its files: the exe folder plus every folder holding
+    a steam_api DLL (Unity games keep it under *_Data/Plugins/...). Cached per process."""
+    exe_dir = Path(game.exe_path).parent
+    key = str(exe_dir)
+    if key in _dir_cache:
+        return _dir_cache[key]
+    found = [exe_dir]
+    root_depth = len(exe_dir.parts)
+    try:
+        for cur, dirs, files in os.walk(exe_dir):
+            depth = len(Path(cur).parts) - root_depth
+            if depth >= _SCAN_DEPTH:
+                dirs[:] = []
+            dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(cur, d))]
+            if any(f.lower() in _DLL_NAMES for f in files) and Path(cur) != exe_dir:
+                found.append(Path(cur))
+    except OSError:
+        pass
+    _dir_cache[key] = found
+    return found
+
+
+def has_emulator(game: Game) -> bool:
+    return any((d / n).is_file() for d in emu_dirs(game) for n in _DLL_NAMES)
+
+
 def _sources(drive_c: Path, appid: int):
     users = drive_c / "users"
     for pattern, parse in (
@@ -139,9 +213,14 @@ def _sources(drive_c: Path, appid: int):
             yield path, parse
 
 
+def _game_sources(game: Game):
+    for d in emu_dirs(game):
+        yield d / "SteamData" / "user_stats.ini", _parse_user_stats
+
+
 def read_unlocks(game: Game, cfg: Config, appid: int) -> dict[str, Unlock]:
     found: dict[str, Unlock] = {}
-    for path, parse in _sources(cfg.drive_c, appid):
+    for path, parse in (*_sources(cfg.drive_c, appid), *_game_sources(game)):
         text = _read_text(path)
         if text is None:
             continue
@@ -226,17 +305,20 @@ def build_rows(infos: list[AchievementInfo], unlocks: dict[str, Unlock]) -> list
     if _keyless_unmatched(infos, unlocks):
         # can't tell which is which: show what was unlocked, then the whole list unmarked
         rest = [Row(i.api_name, i.name, _(SECRET) if i.hidden else i.description, False, None,
-                    i.percent, i.icon, i.icon_gray, lock_known=False) for i in infos]
+                    i.percent, i.icon, i.icon_gray, lock_known=False,
+                    hidden_text=i.description if i.hidden else "") for i in infos]
         return _sort(pretty_rows) + sorted(rest, key=lambda r: (
             -(r.percent if r.percent is not None else -1), r.name.lower()))
     matched = _match(infos, unlocks)
     rows = []
     for i, info in enumerate(infos):
         u = matched.get(i)
-        desc = _(SECRET) if info.hidden and u is None else info.description
+        secret = info.hidden and u is None
+        desc = _(SECRET) if secret else info.description
         rows.append(Row(info.api_name, info.name or pretty(info.api_name), desc,
                         u is not None, u.unlocked_at if u else None, info.percent,
-                        info.icon, info.icon_gray))
+                        info.icon, info.icon_gray,
+                        hidden_text=info.description if secret else ""))
     return _sort(rows)
 
 
@@ -273,9 +355,12 @@ def _local_icon(base: Path, rel) -> str:
 
 def local_schema(game: Game) -> list[AchievementInfo]:
     """The full list (names, images) a Goldberg/GSE setup ships in steam_settings/. Offline."""
-    base = Path(game.exe_path).parent / "steam_settings"
-    text = _read_text(base / "achievements.json")
-    if text is None:
+    for d in emu_dirs(game):
+        base = d / "steam_settings"
+        text = _read_text(base / "achievements.json")
+        if text is not None:
+            break
+    else:
         return []
     try:
         data = json.loads(text)
@@ -327,6 +412,15 @@ def schema(game: Game, cfg: Config, appid: int | None,
     return merge_schema(steam, local_schema(game))
 
 
+def trackable(game: Game, cfg: Config, appid: int | None) -> bool:
+    """Is there anything that records this game's achievements? (A DRM-free copy has none.)"""
+    if appid is None:
+        return False
+    if has_emulator(game) or local_schema(game):
+        return True
+    return any(p.is_file() for p, _parse in (*_sources(cfg.drive_c, appid), *_game_sources(game)))
+
+
 def icon_file(ref: str, cache_dir: Path) -> Path | None:
     """The image to show: a file shipped with the game, or a downloaded Steam icon."""
     if not ref:
@@ -335,6 +429,36 @@ def icon_file(ref: str, cache_dir: Path) -> Path | None:
         p = Path(ref)
         return p if p.is_file() else None
     return steamschema.icon_path(ref, cache_dir)
+
+
+@dataclass
+class Progress:
+    unlocked: int
+    total: int
+    last_name: str = ""
+    last_icon: Path | None = None  # image of the most recent unlock, when known
+
+
+def progress(game: Game, cfg: Config) -> Progress | None:
+    """Counts plus the latest unlock, from files and caches only (no network)."""
+    appid = find_appid(game)
+    if appid is None:
+        return None
+    infos = schema(game, cfg, appid)
+    unlocks = read_unlocks(game, cfg, appid)
+    unlocked, total = summary(infos, unlocks)
+    if not (total > 0 or unlocked > 0):
+        return None
+    out = Progress(unlocked, total)
+    stamp = lambda u: u.unlocked_at.timestamp() if u.unlocked_at else 0.0
+    pairs = sorted(_match(infos, unlocks).items(), key=lambda kv: stamp(kv[1]), reverse=True)
+    if pairs:
+        info = infos[pairs[0][0]]
+        out.last_name = info.name or pretty(info.api_name)
+        out.last_icon = icon_file(info.icon, cfg.achievements_dir)
+    elif unlocks:
+        out.last_name = pretty(max(unlocks.values(), key=stamp).api_name)
+    return out
 
 
 def card_summary(game: Game, cfg: Config) -> tuple[int, int] | None:

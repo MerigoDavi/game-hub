@@ -38,17 +38,20 @@ button.hero-secondary {
   background: alpha(#1a1a1a, 0.55);
   color: #f2f0e8;
   border-radius: 8px;
-  padding: 10px 18px;
+  padding: 6px 16px 6px 10px;
   box-shadow: inset 0 0 0 1px alpha(#f2f0e8, 0.18);
   transition: background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
-button.hero-secondary image { transition: color 150ms ease, -gtk-icon-transform 150ms ease; }
+button.hero-secondary image.ach-icon { transition: color 150ms ease, -gtk-icon-transform 150ms ease; }
 button.hero-secondary:hover {
   background: alpha(#1a1a1a, 0.8);
   box-shadow: inset 0 0 0 1px alpha(#e8c36a, 0.7);
   transform: translateY(-1px);
 }
-button.hero-secondary:hover image { color: #e8c36a; -gtk-icon-transform: scale(1.15); }
+button.hero-secondary:hover image.ach-icon:not(.ach-thumb) { color: #e8c36a; -gtk-icon-transform: scale(1.15); }
+button.hero-secondary image.ach-thumb { border-radius: 4px; }
+button.hero-secondary progressbar.ach-bar trough { min-height: 3px; background: alpha(#f2f0e8, 0.15); border-radius: 2px; }
+button.hero-secondary progressbar.ach-bar progress { min-height: 3px; background: #e8c36a; border-radius: 2px; }
 button.hero-secondary:active { transform: translateY(0); }
 button.hero-secondary:focus-visible { box-shadow: inset 0 0 0 2px alpha(#e8c36a, 0.9); }
 button.hero-secondary .ach-count { font-weight: 700; font-feature-settings: "tnum"; }
@@ -125,3 +128,15 @@ window.couch .card-wrap:focus-within .card { outline-color: #e8e3d3; box-shadow:
 window.couch .card-wrap:focus-within .card-play { opacity: 1; }
 window.couch .card-play { min-width: 56px; min-height: 56px; }
 window.couch .card-play:focus { outline: 3px solid #e8e3d3; outline-offset: 3px; }
+
+/* achievements dialog */
+.ach-image { border-radius: 6px; }
+.ach-locked .ach-image { filter: grayscale(1); }
+.ach-tile { padding: 6px; border-radius: 10px; transition: background 150ms ease; }
+.ach-tile:hover { background: alpha(currentColor, 0.08); }
+.ach-check { background: #e8c36a; color: #1a1a1a; border-radius: 999px; padding: 2px; }
+.ach-dialog-bar progress { background: #e8c36a; }
+.rarity { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 8px; }
+.rarity-ultra { background: alpha(#e8c36a, 0.22); color: #f1d38a; }
+.rarity-rare { background: alpha(#9b7bd8, 0.25); color: #c9b4f2; }
+.rarity-uncommon { background: alpha(#5fa8d3, 0.22); color: #9fcde8; }
