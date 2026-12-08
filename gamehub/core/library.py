@@ -59,6 +59,7 @@ class Game:
     playtime_s: int = 0
     favorite: bool = False
     category: str | None = None
+    achievements_seen: list[str] = field(default_factory=list)
 
 
 def slugify(name: str) -> str:
@@ -100,6 +101,9 @@ def _game_from(raw) -> Game | None:
         known["settings"] = _settings_from(raw.get("settings"))
         if known.get("category") not in CATEGORIES:
             known["category"] = None
+        seen = known.get("achievements_seen")
+        if not (isinstance(seen, list) and all(isinstance(x, str) for x in seen)):
+            known["achievements_seen"] = []
         return Game(**known)
     except TypeError:
         return None

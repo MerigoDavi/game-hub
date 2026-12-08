@@ -37,3 +37,12 @@ def test_check_updates_default_and_tolerant(tmp_path):
     assert load_config(home=tmp_path).check_updates is False
     f.write_text('{"check_updates": "no"}')
     assert load_config(home=tmp_path).check_updates is True
+
+
+def test_steam_api_key_tolerant(tmp_path):
+    f = tmp_path / ".config/game-hub/config.json"
+    f.parent.mkdir(parents=True)
+    f.write_text('{"steam_api_key": "  abc "}')
+    assert load_config(home=tmp_path).steam_api_key == "abc"
+    f.write_text('{"steam_api_key": 5}')
+    assert load_config(home=tmp_path).steam_api_key is None

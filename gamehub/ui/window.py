@@ -16,7 +16,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 from gamehub.core.saves import SaveImportError
-from gamehub.core import desktop, diagnose, filtering, fmt, perf, saves
+from gamehub.core import achievements, desktop, diagnose, filtering, fmt, perf, saves, steamschema
 from gamehub.core.art import fetch_art, is_custom_cover, remove_custom_cover, set_custom_cover
 from gamehub.core import disk, updates
 from gamehub import __version__
@@ -36,6 +36,7 @@ from gamehub.ui.gamepad import GamepadWatcher
 from gamehub.ui.add_dialog import AddDialog, ArtFetch
 from gamehub.ui.hero import Hero
 from gamehub.ui.bottle_dialog import BottleDialog
+from gamehub.ui.achievements_dialog import AchievementsDialog
 from gamehub.ui.diagnose_dialog import DiagnoseDialog
 from gamehub.ui.properties_dialog import PropertiesDialog
 from gamehub.core import monitor
@@ -181,6 +182,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("force-play", lambda _w, gid: self.force_play(gid))
         self.shelf.connect("properties", lambda _w, gid: self.open_properties(gid))
         self.shelf.connect("diagnose", lambda _w, gid: self.open_diagnose(gid))
+        self.shelf.connect("achievements", lambda _w, gid: self.open_achievements(gid))
         self.shelf.connect("saves-export", lambda _w, gid: self.saves_export(gid))
         self.shelf.connect("saves-import-file", lambda _w, gid: self.saves_import(gid, False))
         self.shelf.connect("saves-import-folder", lambda _w, gid: self.saves_import(gid, True))
@@ -884,7 +886,9 @@ class MainWindow(Adw.ApplicationWindow):
                      sgdb_key=self.cfg.steamgriddb_key,
                      on_sgdb_key=self._set_sgdb_key,
                      check_updates=self.cfg.check_updates,
-                     on_check_updates=self._set_check_updates).present(self)
+                     on_check_updates=self._set_check_updates,
+                     steam_key=self.cfg.steam_api_key,
+                     on_steam_key=self._set_steam_key).present(self)
 
     def _set_sgdb_key(self, key: str | None) -> bool:
         try:
@@ -893,6 +897,16 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast("Não deu para guardar a chave do SteamGridDB")
             return False
         self.cfg = dataclasses.replace(self.cfg, steamgriddb_key=key)
+        self.bottles.cfg = self.cfg
+        return True
+
+    def _set_steam_key(self, key: str | None) -> bool:
+        try:
+            save_overrides(self.cfg.config_file, steam_api_key=key)
+        except (OSError, ValueError):
+            self.toast("Não deu para guardar a chave da Steam")
+            return False
+        self.cfg = dataclasses.replace(self.cfg, steam_api_key=key)
         self.bottles.cfg = self.cfg
         return True
 
@@ -1101,6 +1115,59 @@ class MainWindow(Adw.ApplicationWindow):
             toast.connect("button-clicked", lambda *_: self.open_diagnose(game_id))
             self.toasts.add_toast(toast)
 
+    def _load_achievement_cards(self, games) -> None:
+        """Card progress from the cached schema, off the UI thread (it reads the bottle)."""
+        ok = [g for g in games if g.status == "ok"]
+        cfg = self.cfg
+
+        def work() -> None:
+            found = {}
+            for g in ok:
+                try:
+                    got = achievements.card_summary(g, cfg)
+                except Exception:
+                    got = None
+                if got is not None:
+                    found[g.id] = got
+            GLib.idle_add(lambda: self.shelf.set_achievements(found) or False)
+        if ok:
+            threading.Thread(target=work, daemon=True).start()
+
+    def open_achievements(self, game_id: str) -> None:
+        game = self.lib.get(game_id)
+        if game is None:
+            return
+        cfg = self.cfg
+        appid = achievements.find_appid(game)
+        dialog = AchievementsDialog(game.name, cfg.achievements_dir / "icons")
+        dialog.present(self)
+
+        def load(infos) -> tuple[list, tuple[int, int]]:
+            unlocks = achievements.read_unlocks(game, cfg, appid) if appid else {}
+            return achievements.build_rows(infos, unlocks), achievements.summary(infos, unlocks)
+
+        def work() -> None:
+            if appid is None:
+                GLib.idle_add(show, [], None)
+                return
+            rows, counts = load(steamschema.cached(appid, cfg.achievements_dir))
+            GLib.idle_add(show, rows, counts)
+            infos = steamschema.fetch(appid, key=cfg.steam_api_key,
+                                      fetch=steamschema.urlopen_get,
+                                      cache_dir=cfg.achievements_dir)
+            if not infos:
+                return
+            rows, counts = load(infos)
+            for r in rows:  # lazily fetch the icon each row actually shows
+                url = r.icon if r.unlocked or not r.icon_gray else r.icon_gray
+                steamschema.download_icon(url, cfg.achievements_dir, steamschema.icon_fetch)
+            GLib.idle_add(show, rows, counts)
+
+        def show(rows, counts) -> bool:
+            dialog.set_rows(rows, counts)
+            return False
+        threading.Thread(target=work, daemon=True).start()
+
     def open_diagnose(self, game_id: str) -> None:
         game = self.lib.get(game_id)
         if game is None:
@@ -1240,6 +1307,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.play_blocked = self._busy  # no playing while an install/uninstall runs
         self.hero.set_blocked(self._busy_label if self._busy else None)
         self.shelf.set_games(shown, self.selected)
+        self._load_achievement_cards(games)
         known = [g.size_bytes for g in games if g.status == "ok" and g.size_bytes > 0]
         count = sum(1 for g in games if g.status == "ok")
         self.title_widget.set_subtitle(

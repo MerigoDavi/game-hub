@@ -332,3 +332,18 @@ def test_set_meta_persists(tmp_path):
     other = Library(tmp_path / "library.json")
     other.load()
     assert other.meta["update_check"] == "2026-12-07T12:00:00+00:00"
+
+
+def test_achievements_seen_tolerates_bad_types(tmp_path):
+    import json
+    from gamehub.core.library import Library
+    p = tmp_path / "lib.json"
+    base = {"id": "g", "name": "G", "bottle": "J", "program_name": "G", "exe_path": "", "install_dir": "",
+            "kind": "portable"}
+    p.write_text(json.dumps({"games": [{**base, "achievements_seen": "oops"},
+                                       {**base, "id": "h", "achievements_seen": ["a", 3]},
+                                       {**base, "id": "i", "achievements_seen": ["a"]}]}))
+    lib = Library(p)
+    lib.load()
+    assert lib.get("g").achievements_seen == [] and lib.get("h").achievements_seen == []
+    assert lib.get("i").achievements_seen == ["a"]

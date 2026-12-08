@@ -18,6 +18,7 @@ class Config:
     saves_sync_dir: Path | None = None
     steamgriddb_key: str | None = None
     check_updates: bool = True
+    steam_api_key: str | None = None
 
     @property
     def bottle_dir(self) -> Path:
@@ -38,6 +39,10 @@ class Config:
     @property
     def art_dir(self) -> Path:
         return self.data_dir / "art"
+
+    @property
+    def achievements_dir(self) -> Path:
+        return self.data_dir / "achievements"
 
 
 def _opt_path(value) -> Path | None:
@@ -113,4 +118,6 @@ def load_config(home: Path | None = None, errors: list[str] | None = None) -> Co
         steamgriddb_key=(overrides.get("steamgriddb_key").strip() or None)
         if isinstance(overrides.get("steamgriddb_key"), str) else None,
         check_updates=overrides.get("check_updates") is not False,
+        steam_api_key=(overrides.get("steam_api_key").strip() or None)
+        if isinstance(overrides.get("steam_api_key"), str) else None,
     )

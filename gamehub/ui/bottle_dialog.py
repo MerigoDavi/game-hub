@@ -25,7 +25,9 @@ class BottleDialog(Adw.PreferencesDialog):
                  sgdb_key: str | None = None,
                  on_sgdb_key: Callable[[str | None], bool] | None = None,
                  check_updates: bool = True,
-                 on_check_updates: Callable[[bool], bool] | None = None):
+                 on_check_updates: Callable[[bool], bool] | None = None,
+                 steam_key: str | None = None,
+                 on_steam_key: Callable[[str | None], bool] | None = None):
         super().__init__(title="Preferências da garrafa", content_width=520, content_height=640)
         self._bottles = bottles
         self._toast = toast
@@ -97,6 +99,26 @@ class BottleDialog(Adw.PreferencesDialog):
                     row.set_text(self._saved_key)
             self._key_row.connect("apply", apply_key)
             cg.add(self._key_row)
+
+        if on_steam_key is not None:
+            ag = Adw.PreferencesGroup(
+                title="Conquistas",
+                description="Com uma chave da API Steam, as conquistas ganham nome, "
+                            "descrição e ícone certinhos.")
+            page.add(ag)
+            self._steam_row = Adw.PasswordEntryRow(title="Chave da API Steam (opcional)")
+            self._steam_row.set_text(steam_key or "")
+            self._steam_row.set_show_apply_button(True)
+            self._saved_steam = steam_key or ""
+
+            def apply_steam(row) -> None:
+                new = row.get_text().strip()
+                if on_steam_key(new or None):
+                    self._saved_steam = new
+                else:
+                    row.set_text(self._saved_steam)
+            self._steam_row.connect("apply", apply_steam)
+            ag.add(self._steam_row)
 
         if on_check_updates is not None:
             ug = Adw.PreferencesGroup(title="Atualizações")

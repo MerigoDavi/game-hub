@@ -1,6 +1,7 @@
 """One game session: spawn, hold the performance profile, wait, record playtime."""
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -11,7 +12,7 @@ from gamehub.core.bottles import Bottles
 from gamehub.core.library import Game, Library
 from gamehub.core.monitor import launch_args
 from gamehub.core.power import PowerHold
-from gamehub.core import saves
+from gamehub.core import achievements, saves
 
 QUICK_EXIT_SECONDS = 15
 
@@ -32,12 +33,29 @@ def play(game: Game, *, cfg: Config, bottles: Bottles,
          popen: Callable[[list[str], str], object] | None = None,
          clock: Callable[[], float] = time.monotonic,
          now: Callable[[], datetime] = datetime.now,
-         power: Callable[[], object] = PowerHold) -> SessionResult:
+         power: Callable[[], object] = PowerHold,
+         notify: Callable[..., None] | None = None,
+         watch_interval: float = 5.0) -> SessionResult:
     spawn = popen or bottles._spawn
     start = clock()
-    with power():
-        proc = spawn(launch_argv(game, bottles), game.program_name)
-        returncode = proc.wait()
+    stop, watcher_thread = threading.Event(), None
+    try:  # achievements are a bonus: nothing here may break the launch
+        if achievements.find_appid(game) is not None:
+            watcher = achievements.Watcher(game, cfg, notify=notify)
+            watcher.seed()
+            watcher_thread = threading.Thread(
+                target=watcher.run, args=(stop, watch_interval), daemon=True)
+            watcher_thread.start()
+    except Exception:
+        watcher_thread = None
+    try:
+        with power():
+            proc = spawn(launch_argv(game, bottles), game.program_name)
+            returncode = proc.wait()
+    finally:
+        stop.set()
+        if watcher_thread is not None:
+            watcher_thread.join(timeout=10)
     seconds = max(0, int(clock() - start))
     try:
         Library(cfg.library_file).add_playtime(game.id, seconds, now())

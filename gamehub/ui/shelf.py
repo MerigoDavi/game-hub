@@ -29,6 +29,7 @@ class Shelf(Gtk.ScrolledWindow):
         "force-play": SIG,
         "properties": SIG,
         "diagnose": SIG,
+        "achievements": SIG,
         "toggle-favorite": SIG,
         "set-category": (GObject.SignalFlags.RUN_FIRST, None, (str, str)),
         "cancel-queued": SIG,
@@ -55,6 +56,8 @@ class Shelf(Gtk.ScrolledWindow):
         self._plays: dict[str, Gtk.Widget] = {}
         self._add_btn: Gtk.Widget | None = None
         self._focus_gid: str | None = None  # last card that had keyboard/pad focus
+        self._ach: dict[str, tuple[int, int]] = {}
+        self._ach_boxes: dict[str, Gtk.Widget] = {}
 
     def _size(self) -> tuple[int, int]:
         k = 1.4 if self.couch else 1.0
@@ -96,6 +99,7 @@ class Shelf(Gtk.ScrolledWindow):
         self._cards = {}
         self._plays = {}
         self._progress_labels = {}
+        self._ach_boxes = {}
         for game in games:
             card = self._make_card(game)
             self._cards[game.id] = card
@@ -148,6 +152,7 @@ class Shelf(Gtk.ScrolledWindow):
                              max_width_chars=1, margin_start=2)
             info.add_css_class("card-info")
             wrap.append(info)
+            wrap.append(self._make_ach(game.id))
 
         tex = load_texture(game.art.cover)
         if tex is not None:
@@ -186,6 +191,34 @@ class Shelf(Gtk.ScrolledWindow):
             overlay.add_overlay(self._make_status(game))
         return wrap
 
+    def _make_ach(self, game_id: str) -> Gtk.Widget:
+        box = Gtk.Box(spacing=4, margin_start=2, visible=False)
+        icon = Gtk.Image(icon_name="starred-symbolic", pixel_size=12)
+        icon.add_css_class("card-info")
+        label = Gtk.Label(xalign=0)
+        label.add_css_class("card-info")
+        box.append(icon)
+        box.append(label)
+        self._ach_boxes[game_id] = box
+        self._show_ach(game_id)
+        return box
+
+    def _show_ach(self, game_id: str) -> None:
+        box = self._ach_boxes.get(game_id)
+        got = self._ach.get(game_id)
+        if box is None:
+            return
+        box.set_visible(got is not None)
+        if got is not None:
+            unlocked, total = got
+            box.get_last_child().set_label(f"{unlocked}/{total}" if total else str(unlocked))
+
+    def set_achievements(self, summaries: dict[str, tuple[int, int]]) -> None:
+        """Progress per game id, from cache only. Updates the cards in place."""
+        self._ach = dict(summaries)
+        for gid in self._ach_boxes:
+            self._show_ach(gid)
+
     def _refocus(self, game_id: str) -> bool:
         play = self._add_btn if game_id == ADD_KEY else self._plays.get(game_id)
         if play is not None:
@@ -203,6 +236,7 @@ class Shelf(Gtk.ScrolledWindow):
                                ("force", "force-play"),
                                ("properties", "properties"),
                                ("diagnose", "diagnose"),
+                               ("achievements", "achievements"),
                                ("saves-export", "saves-export"),
                                ("saves-import-file", "saves-import-file"),
                                ("saves-import-folder", "saves-import-folder"),
@@ -246,6 +280,7 @@ class Shelf(Gtk.ScrolledWindow):
         saves.append("Importar pasta…", "card.saves-import-folder")
         saves.append("Restaurar backup…", "card.saves-restore")
         menu.append_submenu("Saves", saves)
+        menu.append("Conquistas", "card.achievements")
         menu.append("Propriedades", "card.properties")
         menu.append("Diagnóstico", "card.diagnose")
         menu.append("Trocar capa…", "card.cover")
