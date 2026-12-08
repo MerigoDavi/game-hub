@@ -224,6 +224,14 @@ class Library:
             meta["sort"] = sort
             self._write(meta, disk)
 
+    def set_meta(self, key: str, value) -> None:
+        """Persist one meta key under the lock, keeping everything else on disk."""
+        self.meta[key] = value
+        with self._locked():
+            meta, disk = self._read_disk()
+            meta[key] = value
+            self._write(meta, disk)
+
     def games(self, sort: str = "recent") -> list[Game]:
         by_name = sorted(self._games.values(), key=lambda g: g.name.lower())
         if sort == "name":

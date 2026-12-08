@@ -27,3 +27,13 @@ def test_non_object_config_falls_back(tmp_path):
     (tmp_path / ".config/game-hub").mkdir(parents=True)
     (tmp_path / ".config/game-hub/config.json").write_text("[]")
     assert load_config(home=tmp_path).bottle == "Jogos"
+
+
+def test_check_updates_default_and_tolerant(tmp_path):
+    assert load_config(home=tmp_path).check_updates is True
+    (tmp_path / ".config/game-hub").mkdir(parents=True)
+    f = tmp_path / ".config/game-hub/config.json"
+    f.write_text('{"check_updates": false}')
+    assert load_config(home=tmp_path).check_updates is False
+    f.write_text('{"check_updates": "no"}')
+    assert load_config(home=tmp_path).check_updates is True

@@ -17,6 +17,7 @@ class Config:
     config_file: Path
     saves_sync_dir: Path | None = None
     steamgriddb_key: str | None = None
+    check_updates: bool = True
 
     @property
     def bottle_dir(self) -> Path:
@@ -111,4 +112,5 @@ def load_config(home: Path | None = None, errors: list[str] | None = None) -> Co
         saves_sync_dir=_opt_path(overrides.get("saves_sync_dir")),
         steamgriddb_key=(overrides.get("steamgriddb_key").strip() or None)
         if isinstance(overrides.get("steamgriddb_key"), str) else None,
+        check_updates=overrides.get("check_updates") is not False,
     )

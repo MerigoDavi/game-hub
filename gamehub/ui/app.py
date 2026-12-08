@@ -9,6 +9,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, Gtk
 
+from gamehub import __version__
 from gamehub.config import load_config
 from gamehub.core.bottles import Bottles
 from gamehub.core.library import Library
@@ -53,7 +54,7 @@ class GameHubApp(Adw.Application):
 
     def _about(self, *_):
         Adw.AboutDialog(application_name="Game Hub", application_icon="input-gaming-symbolic",
-                        version="0.1.1", developer_name="Game Hub").present(self.window)
+                        version=__version__, developer_name="Game Hub").present(self.window)
 
 
 def main(home: str | Path | None = None) -> int:

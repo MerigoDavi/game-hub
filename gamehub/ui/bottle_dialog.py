@@ -23,7 +23,9 @@ class BottleDialog(Adw.PreferencesDialog):
                  sync_dir: Path | None = None,
                  on_sync_dir: Callable[[Path | None], None] | None = None,
                  sgdb_key: str | None = None,
-                 on_sgdb_key: Callable[[str | None], bool] | None = None):
+                 on_sgdb_key: Callable[[str | None], bool] | None = None,
+                 check_updates: bool = True,
+                 on_check_updates: Callable[[bool], bool] | None = None):
         super().__init__(title="Preferências da garrafa", content_width=520, content_height=640)
         self._bottles = bottles
         self._toast = toast
@@ -95,6 +97,27 @@ class BottleDialog(Adw.PreferencesDialog):
                     row.set_text(self._saved_key)
             self._key_row.connect("apply", apply_key)
             cg.add(self._key_row)
+
+        if on_check_updates is not None:
+            ug = Adw.PreferencesGroup(title="Atualizações")
+            page.add(ug)
+            sw = Adw.SwitchRow(title="Avisar quando houver versão nova",
+                               subtitle="Olha o GitHub no máximo uma vez por dia")
+            sw.set_active(check_updates)
+            state = {"on": check_updates, "reverting": False}
+
+            def toggled(row, _p) -> None:
+                if state["reverting"]:
+                    return
+                new = row.get_active()
+                if on_check_updates(new):
+                    state["on"] = new
+                else:
+                    state["reverting"] = True
+                    row.set_active(state["on"])
+                    state["reverting"] = False
+            sw.connect("notify::active", toggled)
+            ug.add(sw)
 
         more = Adw.PreferencesGroup()
         page.add(more)

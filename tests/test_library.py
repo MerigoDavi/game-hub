@@ -322,3 +322,13 @@ def test_set_sort_applies_in_memory_even_if_disk_is_corrupt(tmp_path):
     with pytest.raises(ValueError):
         lib.set_sort("name")
     assert lib.sort == "name"
+
+
+def test_set_meta_persists(tmp_path):
+    from gamehub.core.library import Library
+    lib = Library(tmp_path / "library.json")
+    lib.load()
+    lib.set_meta("update_check", "2026-12-07T12:00:00+00:00")
+    other = Library(tmp_path / "library.json")
+    other.load()
+    assert other.meta["update_check"] == "2026-12-07T12:00:00+00:00"

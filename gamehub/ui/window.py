@@ -18,7 +18,8 @@ from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 from gamehub.core.saves import SaveImportError
 from gamehub.core import desktop, diagnose, filtering, fmt, perf, saves
 from gamehub.core.art import fetch_art, is_custom_cover, remove_custom_cover, set_custom_cover
-from gamehub.core import disk
+from gamehub.core import disk, updates
+from gamehub import __version__
 from gamehub.core.detect import ArchiveError, classify
 from gamehub.core.gamesettings import program_options
 from gamehub.core.install import (InstallCancelled, InstallFailed, finish_install,
@@ -881,7 +882,9 @@ class MainWindow(Adw.ApplicationWindow):
                      sync_dir=self.cfg.saves_sync_dir,
                      on_sync_dir=self._set_sync_dir,
                      sgdb_key=self.cfg.steamgriddb_key,
-                     on_sgdb_key=self._set_sgdb_key).present(self)
+                     on_sgdb_key=self._set_sgdb_key,
+                     check_updates=self.cfg.check_updates,
+                     on_check_updates=self._set_check_updates).present(self)
 
     def _set_sgdb_key(self, key: str | None) -> bool:
         try:
@@ -1293,8 +1296,47 @@ class MainWindow(Adw.ApplicationWindow):
         if not getattr(self, "_perf_started", False):
             self._perf_started = True
             threading.Thread(target=self._perf_worker, daemon=True).start()
+            if self.cfg.check_updates:
+                GLib.timeout_add_seconds(5, self._start_update_check)
         self._restore_queue()
         return False
+
+    def _start_update_check(self) -> bool:
+        if self.cfg.check_updates:
+            threading.Thread(target=self._update_worker, daemon=True).start()
+        return False
+
+    def _update_worker(self) -> None:
+        try:
+            now = datetime.now().astimezone()
+            found = updates.check(__version__, updates.urlopen_get,
+                                  last_check=self.lib.meta.get("update_check")
+                                  if isinstance(self.lib.meta.get("update_check"), str) else None,
+                                  now=now)
+            if updates.due(self.lib.meta.get("update_check"), now):
+                self.lib.set_meta("update_check", now.isoformat())  # only after an attempt
+            if found:
+                GLib.idle_add(self._offer_update, *found)
+        except Exception:
+            log.debug("update check failed", exc_info=True)
+
+    def _offer_update(self, tag: str, url: str) -> bool:
+        toast = Adw.Toast(title=f"Game Hub {tag.lstrip('vV')} disponível",
+                          button_label="Baixar", timeout=0)
+        toast.connect("button-clicked",
+                      lambda *_: Gtk.UriLauncher.new(url).launch(self, None, None, None))
+        self.toasts.add_toast(toast)
+        return False
+
+    def _set_check_updates(self, on: bool) -> bool:
+        try:
+            save_overrides(self.cfg.config_file, check_updates=on)
+        except (OSError, ValueError):
+            self.toast("Não deu para guardar essa opção")
+            return False
+        self.cfg = dataclasses.replace(self.cfg, check_updates=on)
+        self.bottles.cfg = self.cfg
+        return True
 
     def _perf_worker(self) -> None:
         try:
