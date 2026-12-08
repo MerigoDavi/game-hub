@@ -44,3 +44,16 @@ def test_query_combined_with_view():
     games[1].category = "jogando"
     assert names(filtering.apply(games, "gold", "jogando")) == ["Pokémon Gold"]
     assert names(filtering.apply(games, "celeste", "jogando")) == []
+
+
+def test_roulette_pool_include_exclude():
+    games = [g("Fin", category="terminados", playtime_s=10),
+             g("Play", category="jogando", favorite=True, playtime_s=5),
+             g("New"),
+             g("Want", category="quero-jogar"),
+             g("Broken", status="failed")]
+    assert names(filtering.roulette_pool(games, set(), set())) == ["Fin", "Play", "New", "Want"]
+    assert names(filtering.roulette_pool(games, set(), {"terminados"})) == ["Play", "New", "Want"]
+    assert names(filtering.roulette_pool(games, {"favorito", "quero-jogar"}, set())) == ["Play", "Want"]
+    assert names(filtering.roulette_pool(games, {"nunca-jogado"}, {"quero-jogar"})) == ["New"]
+    assert filtering.tags(games[2]) == {"sem-categoria", "nunca-jogado"}

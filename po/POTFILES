@@ -18,6 +18,7 @@ gamehub/core/uninstall.py
 gamehub/launch.py
 gamehub/__main__.py
 gamehub/ui/achievements_dialog.py
+gamehub/ui/roulette.py
 gamehub/ui/add_dialog.py
 gamehub/ui/bottle_dialog.py
 gamehub/ui/controller_dialog.py

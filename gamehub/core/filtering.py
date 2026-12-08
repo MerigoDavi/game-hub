@@ -30,3 +30,33 @@ def apply(games: list[Game], query: str, view: str) -> list[Game]:
             continue
         out.append(game)
     return out
+
+
+# ---- roulette ---------------------------------------------------------
+ROULETTE_TAGS = ("favorito", "jogando", "quero-jogar", "terminados", "sem-categoria",
+                 "nunca-jogado")
+
+
+def tags(game: Game) -> set[str]:
+    out = {game.category} if game.category in CATEGORIES else {"sem-categoria"}
+    if game.favorite:
+        out.add("favorito")
+    if not game.playtime_s and not game.last_played:
+        out.add("nunca-jogado")
+    return out
+
+
+def roulette_pool(games: list[Game], include: set[str], exclude: set[str]) -> list[Game]:
+    """Installed games for the roulette. A game enters when it has any of the `include`
+    tags (or `include` is empty) and none of the `exclude` tags."""
+    out = []
+    for game in games:
+        if game.status != "ok":
+            continue
+        t = tags(game)
+        if include and not (t & include):
+            continue
+        if t & exclude:
+            continue
+        out.append(game)
+    return out

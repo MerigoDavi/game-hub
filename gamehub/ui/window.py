@@ -43,6 +43,7 @@ from gamehub.ui.diagnose_dialog import DiagnoseDialog
 from gamehub.ui.properties_dialog import PropertiesDialog
 from gamehub.core import monitor
 from gamehub.ui.runner import GameRunner
+from gamehub.ui.roulette import RouletteDialog
 from gamehub.ui.shelf import LAYOUTS, Shelf, art_mtime
 from gamehub.ui.uninstall_dialog import UninstallDialog
 
@@ -143,8 +144,8 @@ class MainWindow(Adw.ApplicationWindow):
                                   menu_model=sort_menu, tooltip_text=_("Ordenar por"))
         header.pack_end(sort_btn)
         shuffle = Gtk.Button(icon_name="media-playlist-shuffle-symbolic",
-                             tooltip_text=_("Escolher um jogo ao acaso"))
-        shuffle.connect("clicked", lambda *_: self.pick_random())
+                             tooltip_text=_("Roleta: sortear um jogo"))
+        shuffle.connect("clicked", lambda *_: self.open_roulette())
         header.pack_end(shuffle)
         couch_btn = Gtk.Button(icon_name="view-fullscreen-symbolic",
                                tooltip_text=_("Modo sofá (F11)"))
@@ -1353,17 +1354,29 @@ class MainWindow(Adw.ApplicationWindow):
         elif game:
             self.runner.play(game)
 
+    def open_roulette(self) -> None:
+        games = [g for g in self.lib.games() if g.status == "ok"]
+        if not games:
+            return
+        if not hasattr(self, "_roulette_filters"):
+            self._roulette_filters: dict[str, str] = {}  # kept while the app runs
+        RouletteDialog(games, self._roulette_filters, on_play=self.play,
+                       on_show=self.show_game).present(self)
+
+    def show_game(self, gid: str) -> None:
+        """Select a game and bring its card into view."""
+        self.shelf.select(gid, emit=False)
+        self.select(gid)
+        play = self.shelf._plays.get(gid)
+        if play is not None and play.get_mapped():
+            play.grab_focus()  # scrolls the card into view
+
     def pick_random(self) -> None:
         """Select a random installed game (one not already selected when possible)."""
         games = [g for g in self.lib.games() if g.status == "ok"]
         others = [g for g in games if g.id != self.selected] or games
         if others:
-            gid = random.choice(others).id
-            self.shelf.select(gid, emit=False)
-            self.select(gid)
-            play = self.shelf._plays.get(gid)
-            if play is not None and play.get_mapped():
-                play.grab_focus()  # scrolls the card into view
+            self.show_game(random.choice(others).id)
 
     def _on_layout(self, action, value) -> None:
         action.set_state(value)

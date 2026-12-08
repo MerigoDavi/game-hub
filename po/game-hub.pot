@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: game-hub\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 14:58-0300\n"
+"POT-Creation-Date: 2026-12-08 15:01-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -416,6 +416,54 @@ msgstr ""
 msgid "Desbloqueada {when}"
 msgstr ""
 
+msgid "Favoritos"
+msgstr ""
+
+msgid "Jogando"
+msgstr ""
+
+msgid "Quero jogar"
+msgstr ""
+
+msgid "Terminados"
+msgstr ""
+
+msgid "Sem categoria"
+msgstr ""
+
+msgid "Nunca jogados"
+msgstr ""
+
+msgid "Roleta"
+msgstr ""
+
+msgid "Girar"
+msgstr ""
+
+msgid "Jogar"
+msgstr ""
+
+msgid "Ver na biblioteca"
+msgstr ""
+
+msgid "Sortear entre"
+msgstr ""
+
+msgid "Clique numa marcação: só esses → menos esses → tanto faz."
+msgstr ""
+
+#, python-brace-format
+msgid "{n} jogo na roleta"
+msgid_plural "{n} jogos na roleta"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Nenhum jogo com essas marcações."
+msgstr ""
+
+msgid "Girar de novo"
+msgstr ""
+
 msgid "Adicionar jogo"
 msgstr ""
 
@@ -607,9 +655,6 @@ msgstr ""
 msgid "Jogando… · Forçar abrir"
 msgstr ""
 
-msgid "Jogar"
-msgstr ""
-
 msgid "Continuar jogando"
 msgstr ""
 
@@ -714,12 +759,6 @@ msgstr ""
 msgid "Nenhuma"
 msgstr ""
 
-msgid "Jogando"
-msgstr ""
-
-msgid "Quero jogar"
-msgstr ""
-
 msgid "Terminado"
 msgstr ""
 
@@ -793,7 +832,7 @@ msgstr ""
 msgid "Ordenar por"
 msgstr ""
 
-msgid "Escolher um jogo ao acaso"
+msgid "Roleta: sortear um jogo"
 msgstr ""
 
 msgid "Modo sofá (F11)"
@@ -806,12 +845,6 @@ msgid "Buscar (Ctrl+F)"
 msgstr ""
 
 msgid "Todos"
-msgstr ""
-
-msgid "Favoritos"
-msgstr ""
-
-msgid "Terminados"
 msgstr ""
 
 msgid "Nenhum jogo ainda"

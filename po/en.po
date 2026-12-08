@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: game-hub\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 14:58-0300\n"
+"POT-Creation-Date: 2026-12-08 15:01-0300\n"
 "PO-Revision-Date: 2026-12-07 22:00-0300\n"
 "Last-Translator: Game Hub\n"
 "Language-Team: English\n"
@@ -421,6 +421,54 @@ msgstr "List view"
 msgid "Desbloqueada {when}"
 msgstr "Unlocked {when}"
 
+msgid "Favoritos"
+msgstr "Favorites"
+
+msgid "Jogando"
+msgstr "Playing"
+
+msgid "Quero jogar"
+msgstr "Want to play"
+
+msgid "Terminados"
+msgstr "Finished"
+
+msgid "Sem categoria"
+msgstr "No category"
+
+msgid "Nunca jogados"
+msgstr "Never played"
+
+msgid "Roleta"
+msgstr "Roulette"
+
+msgid "Girar"
+msgstr "Spin"
+
+msgid "Jogar"
+msgstr "Play"
+
+msgid "Ver na biblioteca"
+msgstr "Show in library"
+
+msgid "Sortear entre"
+msgstr "Draw from"
+
+msgid "Clique numa marcação: só esses → menos esses → tanto faz."
+msgstr "Click a tag: only these → not these → any."
+
+#, python-brace-format
+msgid "{n} jogo na roleta"
+msgid_plural "{n} jogos na roleta"
+msgstr[0] "{n} game in the roulette"
+msgstr[1] "{n} games in the roulette"
+
+msgid "Nenhum jogo com essas marcações."
+msgstr "No game with these tags."
+
+msgid "Girar de novo"
+msgstr "Spin again"
+
 msgid "Adicionar jogo"
 msgstr "Add game"
 
@@ -620,9 +668,6 @@ msgstr "Latest: {name}"
 msgid "Jogando… · Forçar abrir"
 msgstr "Playing… · Force open"
 
-msgid "Jogar"
-msgstr "Play"
-
 msgid "Continuar jogando"
 msgstr "Continue playing"
 
@@ -727,12 +772,6 @@ msgstr "Favorite"
 msgid "Nenhuma"
 msgstr "None"
 
-msgid "Jogando"
-msgstr "Playing"
-
-msgid "Quero jogar"
-msgstr "Want to play"
-
 msgid "Terminado"
 msgstr "Finished"
 
@@ -806,8 +845,8 @@ msgstr "List"
 msgid "Ordenar por"
 msgstr "Sort by"
 
-msgid "Escolher um jogo ao acaso"
-msgstr "Pick a random game"
+msgid "Roleta: sortear um jogo"
+msgstr "Roulette: draw a game"
 
 msgid "Modo sofá (F11)"
 msgstr "Couch mode (F11)"
@@ -820,12 +859,6 @@ msgstr "Search (Ctrl+F)"
 
 msgid "Todos"
 msgstr "All"
-
-msgid "Favoritos"
-msgstr "Favorites"
-
-msgid "Terminados"
-msgstr "Finished"
 
 msgid "Nenhum jogo ainda"
 msgstr "No games yet"
@@ -1141,6 +1174,9 @@ msgstr "Could not save this option"
 
 msgid "Garrafa ajustada para desempenho máximo"
 msgstr "Bottle tuned for maximum performance"
+
+#~ msgid "Escolher um jogo ao acaso"
+#~ msgstr "Pick a random game"
 
 #~ msgid "Visualização"
 #~ msgstr "View"

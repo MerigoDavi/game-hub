@@ -186,3 +186,9 @@ window.couch .card-play:focus { outline: 3px solid #e8e3d3; outline-offset: 3px;
 .tile.selected .tile-cover { outline-color: alpha(#e8e3d3, 0.85); }
 .tile:hover .card-play, .tile:hover .card-menu { opacity: 1; }
 .shelf-grid .card-add, .shelf-compact .card-add { border-radius: 0; margin: 0; }
+
+/* roulette */
+.roulette-reel { background: #1e1e1e; border-radius: 12px; }
+button.chip { border-radius: 999px; padding: 4px 14px; font-weight: 600; }
+button.chip.chip-only { background: alpha(#e8c36a, 0.25); color: #f1d38a; box-shadow: inset 0 0 0 1px alpha(#e8c36a, 0.6); }
+button.chip.chip-never { background: alpha(#e01b24, 0.18); color: #f08a8f; box-shadow: inset 0 0 0 1px alpha(#e01b24, 0.5); }
