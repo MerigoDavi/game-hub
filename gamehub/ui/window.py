@@ -1399,6 +1399,8 @@ class MainWindow(Adw.ApplicationWindow):
                 first = self.cfg.bottle not in done
             else:  # v0.2 library from before the per-bottle record
                 first = not self.lib.meta.get("perf_applied")
+                if not first:  # that flag was for the current bottle: record it once
+                    self.lib.set_meta("perf_applied_bottles", [self.cfg.bottle])
             threading.Thread(target=self._perf_worker, args=(first,), daemon=True).start()
             if self.cfg.check_updates:
                 GLib.timeout_add_seconds(5, self._start_update_check)
@@ -1445,6 +1447,8 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _perf_worker(self, first: bool = True) -> None:
         try:
+            if not self.bottles.bottle_data():
+                return  # unreadable or missing bottle.yml: try again next start
             changed = perf.apply(self.bottles, first=first)
         except Exception:
             return
