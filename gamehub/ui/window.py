@@ -76,7 +76,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._busy_label = ""
         self._bottle_busy = False  # the bottle dialog owns _busy right now
         self._closing_ok = False
-        self._sizing: set[Path] = set()  # sources being sized or awaiting the space alert
+        self._sizing: set[tuple[Path, Path | None]] = set()  # (root, exe) being sized or awaiting the space alert
         self.connect("close-request", self._on_close_request)
         self.runner = GameRunner(lib, bottles, self.refresh, self.toast, self._mutate,
                                  on_already_open=self._offer_force,
@@ -308,7 +308,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self._add_open:  # one add dialog at a time; the rest wait their turn
             self._pending_paths.append(path)
             return False
-        if self.queue.has_source(path) or path in self._sizing:
+        if self.queue.has_source(path) or any(path in k for k in self._sizing):
             self.toast("Esse jogo já está na fila")
             return self._next_pending()
         try:
@@ -362,7 +362,7 @@ class MainWindow(Adw.ApplicationWindow):
     # ---- install queue ----------------------------------------------------
     def _check_space(self, src, name: str, fetch: ArtFetch) -> None:
         """Size the source off the UI thread; warn only when it will not fit."""
-        key = Path(src.root)
+        key = (Path(src.root), Path(src.exe) if src.exe else None)
         self._sizing.add(key)
 
         def work() -> None:
@@ -376,7 +376,7 @@ class MainWindow(Adw.ApplicationWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def _space_checked(self, src, name, fetch, ok, need, free) -> bool:
-        key = Path(src.root)
+        key = (Path(src.root), Path(src.exe) if src.exe else None)
         if self._closing_ok or not self.get_visible():
             self._sizing.discard(key)
             self._discard_art(fetch)
