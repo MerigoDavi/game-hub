@@ -151,6 +151,15 @@ class Hero(Gtk.Overlay):
             GLib.timeout_add(450, lambda: (self._stack.remove(old), False)[1])
         self._apply_running()
 
+    def set_banner(self, banner: bool) -> None:
+        """Grid layouts: a fixed-height banner so the cards below get the room."""
+        self.set_vexpand(not banner)
+        self.set_size_request(-1, 300 if banner else 280)
+        if banner:
+            self.add_css_class("banner")
+        else:
+            self.remove_css_class("banner")
+
     def set_running(self, running: bool) -> None:
         self._running = running
         self._apply_running()

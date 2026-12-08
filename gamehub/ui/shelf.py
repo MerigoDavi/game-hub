@@ -16,6 +16,8 @@ from gamehub.ui.hero import KenBurnsPicture, load_texture
 from gamehub.i18n import _
 
 CARD_W, CARD_H = 150, 225
+LAYOUTS = ("shelf", "grid", "compact", "list")
+_SCALE = {"grid": 1.3, "compact": 0.75}
 ADD_KEY = "\0add"  # _focus_gid value while "+ Adicionar" holds focus
 SIG = (GObject.SignalFlags.RUN_FIRST, None, (str,))
 
@@ -55,9 +57,9 @@ class Shelf(Gtk.ScrolledWindow):
     def __init__(self):
         super().__init__(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
                          vscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
-        self._box = Gtk.Box(spacing=16)
-        self._box.add_css_class("shelf")
-        self.set_child(self._box)
+        self.layout = "shelf"  # set by the window; couch mode always uses the shelf
+        self._box: Gtk.Widget = Gtk.Box()
+        self._slots: dict[str, Gtk.Widget] = {}  # what to hide per game (its row/child)
         self._cards: dict[str, Gtk.Widget] = {}
         self._selected: str | None = None
         self._progress: dict[str, str] = {}
@@ -72,7 +74,7 @@ class Shelf(Gtk.ScrolledWindow):
         self._ach_boxes: dict[str, Gtk.Widget] = {}
 
     def _size(self) -> tuple[int, int]:
-        k = 1.4 if self.couch else 1.0
+        k = 1.4 if self.couch else _SCALE.get(self.layout, 1.0)
         return int(CARD_W * k), int(CARD_H * k)
 
     def set_progress(self, game_id: str, text: str) -> None:
@@ -104,7 +106,8 @@ class Shelf(Gtk.ScrolledWindow):
 
     def _key(self, games) -> tuple:
         """Everything a card is drawn from: same key, same widgets."""
-        return (tuple((repr(g), art_mtime(g.art.cover)) for g in games), self.couch, self.play_blocked,
+        return (tuple((repr(g), art_mtime(g.art.cover)) for g in games), self.couch,
+                self.layout, self.play_blocked,
                 tuple(self.monitors), datetime.now().date())
 
     def set_games(self, games, selected: str | None, visible: set[str] | None = None) -> None:
@@ -116,35 +119,180 @@ class Shelf(Gtk.ScrolledWindow):
             self._built_key = key
         else:
             self.select(selected, emit=False)
-        for gid, card in self._cards.items():
-            card.set_visible(visible is None or gid in visible)
+        for gid, slot in self._slots.items():
+            slot.set_visible(visible is None or gid in visible)
+
+    def _container(self) -> Gtk.Widget:
+        """The widget the cards live in, and how this window scrolls, per layout."""
+        lay = self.layout
+        if lay == "list":
+            box = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE,
+                              activate_on_single_click=False, valign=Gtk.Align.START)
+            box.add_css_class("game-list")
+            box.connect("row-selected", self._on_row_selected)
+            box.connect("row-activated", self._on_row_activated)
+        elif lay in ("grid", "compact"):
+            box = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True,
+                              min_children_per_line=2, max_children_per_line=40,
+                              column_spacing=18 if lay == "grid" else 12,
+                              row_spacing=8, valign=Gtk.Align.START)
+            box.add_css_class("shelf")
+            box.add_css_class(f"shelf-{lay}")
+        else:
+            box = Gtk.Box(spacing=16)
+            box.add_css_class("shelf")
+        tall = lay != "shelf"
+        self.set_policy(Gtk.PolicyType.NEVER if tall else Gtk.PolicyType.AUTOMATIC,
+                        Gtk.PolicyType.AUTOMATIC if tall else Gtk.PolicyType.NEVER)
+        self.set_propagate_natural_height(not tall)
+        self.set_vexpand(tall)
+        return box
 
     def _rebuild(self, games, selected: str | None) -> None:
-        child = self._box.get_first_child()
-        while child is not None:
-            nxt = child.get_next_sibling()
-            self._box.remove(child)
-            child = nxt
+        self._box = self._container()
+        self.set_child(self._box)
         self._cards = {}
+        self._slots = {}
         self._plays = {}
         self._progress_labels = {}
         self._ach_boxes = {}
+        lay = self.layout
         for game in games:
-            card = self._make_card(game)
+            if lay == "list":
+                card = slot = self._make_row(game)
+            else:
+                card = self._make_card(game)
+                slot = card
+                if lay in ("grid", "compact"):
+                    slot = Gtk.FlowBoxChild(child=card, focusable=False)
             self._cards[game.id] = card
-            self._box.append(card)
-        self._box.append(self._make_add())
+            self._slots[game.id] = slot
+            self._box.append(slot)
+        add = self._make_add_row() if lay == "list" else self._make_add()
+        if lay in ("grid", "compact"):
+            add = Gtk.FlowBoxChild(child=add, focusable=False)
+        self._box.append(add)
         self.select(selected, emit=False)
         keep = self._focus_gid
         if self.couch and (keep in self._plays or keep == ADD_KEY):  # a rebuild must not drop the pad's place
             GLib.idle_add(self._refocus, keep)
+
+    # ---- list layout (Steam-like) -------------------------------------
+    def _on_row_selected(self, _box, row) -> None:
+        gid = getattr(row, "game_id", None)
+        if gid and gid != self._selected:
+            self.select(gid)
+
+    def _on_row_activated(self, _box, row) -> None:
+        gid = getattr(row, "game_id", None)
+        if gid == ADD_KEY:
+            self.emit("add-requested")
+        elif gid and not self.play_blocked and getattr(row, "playable", False):
+            self.emit("play-requested", gid)  # double click or Enter, like Steam
+
+    def _make_row(self, game) -> Gtk.Widget:
+        row = Gtk.ListBoxRow()
+        row.game_id = game.id
+        row.playable = game.status == "ok"
+        row.add_css_class("game-row")
+        box = Gtk.Box(spacing=12, margin_top=6, margin_bottom=6, margin_start=10, margin_end=6)
+        thumb = Gtk.Overlay()
+        thumb.add_css_class("row-thumb")
+        thumb.set_overflow(Gtk.Overflow.HIDDEN)
+        thumb.set_size_request(32, 48)
+        thumb.set_valign(Gtk.Align.CENTER)
+        tex = load_texture(game.art.cover)
+        if tex is not None:
+            thumb.set_child(KenBurnsPicture(tex, animate=False))
+        else:
+            thumb.set_child(Gtk.Image(icon_name="input-gaming-symbolic", pixel_size=20))
+        box.append(thumb)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, hexpand=True,
+                       valign=Gtk.Align.CENTER)
+        top = Gtk.Box(spacing=6)
+        name = Gtk.Label(label=game.name, xalign=0, ellipsize=Pango.EllipsizeMode.END,
+                         use_markup=False)
+        name.add_css_class("row-name")
+        top.append(name)
+        if game.favorite:
+            star = Gtk.Image(icon_name="starred-symbolic", pixel_size=12)
+            star.add_css_class("card-star")
+            top.append(star)
+        text.append(top)
+        line = Gtk.Box(spacing=8)
+        if game.status == "ok":
+            info = fmt.summary(game.playtime_s, game.last_played, datetime.now())
+            if game.size_bytes > 0:
+                info = f"{info} · {fmt.size(game.size_bytes)}"
+            label = Gtk.Label(label=info, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+            label.add_css_class("card-info")
+            line.append(label)
+            ach = self._make_ach(game.id)
+            ach.set_margin_start(0)
+            line.append(ach)
+        else:
+            line.append(self._row_status(game))
+        text.append(line)
+        box.append(text)
+        if game.status == "ok":
+            play = Gtk.Button(icon_name="media-playback-start-symbolic", valign=Gtk.Align.CENTER,
+                              tooltip_text=_("Jogar"))
+            play.add_css_class("row-play")
+            play.add_css_class("circular")
+            play.connect("clicked", lambda *_: self.emit("play-requested", game.id))
+            if self.play_blocked:
+                play.set_sensitive(False)
+                play.set_tooltip_text(_("Aguarde a instalação terminar"))
+            self._plays[game.id] = play
+            box.append(play)
+            menu = self._make_menu(game)
+            menu.set_valign(Gtk.Align.CENTER)
+            menu.set_margin_top(0)
+            menu.set_margin_end(0)
+            box.append(menu)
+        row.set_child(box)
+        return row
+
+    def _row_status(self, game) -> Gtk.Widget:
+        box = Gtk.Box(spacing=8)
+        if game.status == "queued":
+            text, signal, action = _("Na fila"), "cancel-queued", _("Cancelar")
+        elif game.status == "installing":
+            text, signal, action = (self._progress.get(game.id, _("Instalando…")),
+                                    "cancel-install", _("Cancelar"))
+            box.append(Gtk.Spinner(spinning=True))
+        else:
+            text, signal, action = _("Falhou"), "remove", _("Remover")
+        label = Gtk.Label(label=text, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        label.add_css_class("card-info")
+        if game.status == "installing":
+            self._progress_labels[game.id] = label
+        box.append(label)
+        btn = Gtk.Button(label=action, css_classes=["flat", "small-pill"])
+        btn.connect("clicked", lambda *_: self.emit(signal, game.id))
+        box.append(btn)
+        return box
+
+    def _make_add_row(self) -> Gtk.Widget:
+        row = Gtk.ListBoxRow()
+        row.game_id = ADD_KEY
+        row.add_css_class("game-row")
+        label = Gtk.Label(label=_("+ Adicionar"), xalign=0, margin_top=12, margin_bottom=12,
+                          margin_start=14)
+        label.add_css_class("card-info")
+        row.set_child(label)
+        self._add_btn = row
+        return row
 
     def select(self, game_id: str | None, emit: bool = True) -> None:
         if self._selected in self._cards:
             self._cards[self._selected].remove_css_class("selected")
         self._selected = game_id
         if game_id in self._cards:
-            self._cards[game_id].add_css_class("selected")
+            card = self._cards[game_id]
+            card.add_css_class("selected")
+            if isinstance(card, Gtk.ListBoxRow) and isinstance(self._box, Gtk.ListBox):
+                self._box.select_row(card)
         if emit and game_id:
             self.emit("select", game_id)
 

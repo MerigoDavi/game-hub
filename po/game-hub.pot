@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: game-hub\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 14:41-0300\n"
+"POT-Creation-Date: 2026-12-08 14:49-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -693,10 +693,19 @@ msgstr ""
 msgid "Não foi possível iniciar o jogo: {error}"
 msgstr ""
 
-msgid "+ Adicionar"
+msgid "Aguarde a instalação terminar"
 msgstr ""
 
-msgid "Aguarde a instalação terminar"
+msgid "Na fila"
+msgstr ""
+
+msgid "Falhou"
+msgstr ""
+
+msgid "Remover"
+msgstr ""
+
+msgid "+ Adicionar"
 msgstr ""
 
 msgid "Favorito"
@@ -744,15 +753,6 @@ msgstr ""
 msgid "Desinstalar"
 msgstr ""
 
-msgid "Na fila"
-msgstr ""
-
-msgid "Falhou"
-msgstr ""
-
-msgid "Remover"
-msgstr ""
-
 #, python-brace-format
 msgid "Desinstalar {name}?"
 msgstr ""
@@ -770,6 +770,21 @@ msgid "Jogados recentemente"
 msgstr ""
 
 msgid "Tempo de jogo"
+msgstr ""
+
+msgid "Prateleira"
+msgstr ""
+
+msgid "Grade"
+msgstr ""
+
+msgid "Grade compacta"
+msgstr ""
+
+msgid "Lista"
+msgstr ""
+
+msgid "Visualização"
 msgstr ""
 
 msgid "Ordenar por"

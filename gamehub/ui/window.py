@@ -42,7 +42,7 @@ from gamehub.ui.diagnose_dialog import DiagnoseDialog
 from gamehub.ui.properties_dialog import PropertiesDialog
 from gamehub.core import monitor
 from gamehub.ui.runner import GameRunner
-from gamehub.ui.shelf import Shelf, art_mtime
+from gamehub.ui.shelf import LAYOUTS, Shelf, art_mtime
 from gamehub.ui.uninstall_dialog import UninstallDialog
 
 log = logging.getLogger(__name__)
@@ -112,7 +112,19 @@ class MainWindow(Adw.ApplicationWindow):
         for label, value in ((_("Jogados recentemente"), "recent"), (_("Nome"), "name"),
                              (_("Tempo de jogo"), "playtime")):
             sort_menu.append(label, f"win.sort('{value}')")
+        layout = lib.meta.get("layout")
+        layout_action = Gio.SimpleAction.new_stateful(
+            "layout", GLib.VariantType.new("s"),
+            GLib.Variant("s", layout if layout in LAYOUTS else "shelf"))
+        layout_action.connect("change-state", self._on_layout)
+        self.add_action(layout_action)
+        self._layout_action = layout_action
+        layout_menu = Gio.Menu()
+        for label, value in ((_("Prateleira"), "shelf"), (_("Grade"), "grid"),
+                             (_("Grade compacta"), "compact"), (_("Lista"), "list")):
+            layout_menu.append(label, f"win.layout('{value}')")
         menu = Gio.Menu()
+        menu.append_section(_("Visualização"), layout_menu)
         menu.append_section(_("Ordenar por"), sort_menu)
         menu.append(_("Testar controle"), "win.test-controller")
         menu.append(_("Preferências da garrafa"), "app.bottle-prefs")
@@ -205,9 +217,15 @@ class MainWindow(Adw.ApplicationWindow):
         self.gamepad = (GamepadWatcher(self.couch.handle, None, self._pad_allowed)
                         if GamepadWatcher.available() else None)
         self.shelf.monitors = self._monitor_choices()
-        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        main.append(self.hero)
-        main.append(self.shelf)
+        main = Gtk.Stack()  # hero over the cards, or (list layout) list beside the hero
+        self._main_v = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self._main_h = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL, position=360,
+                                 shrink_start_child=False, resize_start_child=False)
+        self._main_h.add_css_class("library-split")
+        main.add_named(self._main_v, "v")
+        main.add_named(self._main_h, "h")
+        self._main = main
+        self._shown_layout = None
         empty = Adw.StatusPage(title=_("Nenhum jogo ainda"),
                                description=_("Arraste um jogo aqui ou clique em +"),
                                icon_name="input-gaming-symbolic")
@@ -1314,6 +1332,42 @@ class MainWindow(Adw.ApplicationWindow):
         elif game:
             self.runner.play(game)
 
+    def _on_layout(self, action, value) -> None:
+        action.set_state(value)
+        try:
+            self.lib.set_meta("layout", value.get_string())
+        except (ValueError, OSError):
+            pass  # applied for this session anyway
+        self.refresh()
+
+    def _apply_layout(self) -> None:
+        """Move the hero and the cards into the arrangement of the chosen layout."""
+        layout = self._layout_action.get_state().get_string()
+        if self.couch.active:
+            layout = "shelf"  # the pad walks a single row of big cards
+        if layout == self._shown_layout:
+            return
+        self._shown_layout = layout
+        for w in (self.hero, self.shelf):
+            parent = w.get_parent()
+            if parent is self._main_v:
+                parent.remove(w)
+            elif parent is self._main_h:
+                if self._main_h.get_start_child() is w:
+                    self._main_h.set_start_child(None)
+                else:
+                    self._main_h.set_end_child(None)
+        self.shelf.layout = layout
+        self.hero.set_banner(layout in ("grid", "compact"))
+        if layout == "list":
+            self._main_h.set_start_child(self.shelf)
+            self._main_h.set_end_child(self.hero)
+            self._main.set_visible_child_name("h")
+        else:
+            self._main_v.append(self.hero)
+            self._main_v.append(self.shelf)
+            self._main.set_visible_child_name("v")
+
     def _on_sort(self, action, value) -> None:
         action.set_state(value)
         try:
@@ -1409,6 +1463,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.stack.set_visible_child_name(page)
         self.shelf.play_blocked = self._busy  # no playing while an install/uninstall runs
         self.hero.set_blocked(self._busy_label if self._busy else None)
+        self._apply_layout()
         self.shelf.set_games(games + queued, self.selected, {g.id for g in shown})
         self._load_achievement_cards(games)
         known = [g.size_bytes for g in games if g.status == "ok" and g.size_bytes > 0]

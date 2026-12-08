@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: game-hub\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 14:41-0300\n"
+"POT-Creation-Date: 2026-12-08 14:49-0300\n"
 "PO-Revision-Date: 2026-12-07 22:00-0300\n"
 "Last-Translator: Game Hub\n"
 "Language-Team: English\n"
@@ -706,11 +706,20 @@ msgstr "{name} is already open."
 msgid "Não foi possível iniciar o jogo: {error}"
 msgstr "Could not start the game: {error}"
 
-msgid "+ Adicionar"
-msgstr "+ Add"
-
 msgid "Aguarde a instalação terminar"
 msgstr "Wait for the install to finish"
+
+msgid "Na fila"
+msgstr "Queued"
+
+msgid "Falhou"
+msgstr "Failed"
+
+msgid "Remover"
+msgstr "Remove"
+
+msgid "+ Adicionar"
+msgstr "+ Add"
 
 msgid "Favorito"
 msgstr "Favorite"
@@ -757,15 +766,6 @@ msgstr "Look for the cover again"
 msgid "Desinstalar"
 msgstr "Uninstall"
 
-msgid "Na fila"
-msgstr "Queued"
-
-msgid "Falhou"
-msgstr "Failed"
-
-msgid "Remover"
-msgstr "Remove"
-
 #, python-brace-format
 msgid "Desinstalar {name}?"
 msgstr "Uninstall {name}?"
@@ -784,6 +784,21 @@ msgstr "Recently played"
 
 msgid "Tempo de jogo"
 msgstr "Play time"
+
+msgid "Prateleira"
+msgstr "Shelf"
+
+msgid "Grade"
+msgstr "Grid"
+
+msgid "Grade compacta"
+msgstr "Compact grid"
+
+msgid "Lista"
+msgstr "List"
+
+msgid "Visualização"
+msgstr "View"
 
 msgid "Ordenar por"
 msgstr "Sort by"

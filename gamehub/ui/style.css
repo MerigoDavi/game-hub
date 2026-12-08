@@ -140,3 +140,30 @@ window.couch .card-play:focus { outline: 3px solid #e8e3d3; outline-offset: 3px;
 .rarity-ultra { background: alpha(#e8c36a, 0.22); color: #f1d38a; }
 .rarity-rare { background: alpha(#9b7bd8, 0.25); color: #c9b4f2; }
 .rarity-uncommon { background: alpha(#5fa8d3, 0.22); color: #9fcde8; }
+
+/* layouts */
+.shelf-grid, .shelf-compact { padding: 18px 28px 28px 28px; }
+.shelf-compact .card-info { font-size: 11px; }
+.shelf-compact .card-name { font-size: 14px; }
+.game-list { background: #1a1a1a; padding: 8px 6px; }
+.game-row {
+  border-radius: 8px;
+  margin: 1px 0;
+  transition: background 120ms ease;
+}
+.game-row:hover { background: alpha(#f2f0e8, 0.06); }
+.game-row:selected, .game-row.selected { background: alpha(#e8e3d3, 0.14); }
+.game-row:selected .row-name { color: #ffffff; }
+.row-thumb { border-radius: 4px; background: #2a2a2a; }
+.row-name { font-weight: 600; color: alpha(#f2f0e8, 0.9); }
+.row-play, .game-row .card-menu {
+  opacity: 0;
+  transition: opacity 150ms ease;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+.row-play { background: #e8e3d3; color: #1a1a1a; }
+.game-row:hover .row-play, .game-row:selected .row-play,
+.game-row:hover .card-menu, .game-row:selected .card-menu, .game-row .card-menu:checked { opacity: 1; }
+.library-split > separator { background: alpha(#f2f0e8, 0.08); min-width: 1px; }
