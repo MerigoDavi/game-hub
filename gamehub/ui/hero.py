@@ -7,6 +7,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Graphene", "1.0")
 from gi.repository import Adw, GObject, Gdk, Graphene, Gtk
 from gamehub.i18n import _
+from gamehub.ui import icons
 
 KEN_BURNS_SECONDS = 20_000
 KEN_BURNS_MAX = 1.08
@@ -64,7 +65,8 @@ class KenBurnsPicture(Gtk.Widget):
 
 class Hero(Gtk.Overlay):
     __gsignals__ = {"play-requested": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
-                    "force-requested": (GObject.SignalFlags.RUN_FIRST, None, (str,))}
+                    "force-requested": (GObject.SignalFlags.RUN_FIRST, None, (str,)),
+                    "achievements-requested": (GObject.SignalFlags.RUN_FIRST, None, (str,))}
 
     def __init__(self):
         super().__init__(hexpand=True, vexpand=True)
@@ -81,13 +83,16 @@ class Hero(Gtk.Overlay):
         self._button: Gtk.Button | None = None
         self._running = False
         self._blocked: str | None = None
+        self._ach_button: Gtk.Button | None = None
+        self._ach_label: Gtk.Label | None = None
 
     def show_game(self, game, last_played: bool, running: bool = False,
-                  info: str = "") -> None:
+                  info: str = "", achievements: tuple[int, int] | None = None) -> None:
         self._running = running
         self._game = game
         self._counter += 1
         page = self._build_page(game, last_played, info)
+        self.set_achievements(achievements, achievements is not None)
         name = f"p{self._counter}"
         old = self._stack.get_visible_child()
         self._stack.add_named(page, name)
@@ -101,6 +106,17 @@ class Hero(Gtk.Overlay):
     def set_running(self, running: bool) -> None:
         self._running = running
         self._apply_running()
+
+    def set_achievements(self, got: tuple[int, int] | None, available: bool = True) -> None:
+        """(unlocked, total) for the shown game. The button shows when the game has a
+        Steam app id (opening the list can fetch it) or when progress is known."""
+        if self._ach_button is None:
+            return
+        self._ach_button.set_visible(available or got is not None)
+        self._ach_label.set_visible(got is not None)
+        if got is not None:
+            unlocked, total = got
+            self._ach_label.set_label(f"{unlocked}/{total}" if total else str(unlocked))
 
     def set_blocked(self, blocked: str | None) -> None:
         """While an install/uninstall runs, Play is visibly disabled with this label."""
@@ -155,7 +171,20 @@ class Hero(Gtk.Overlay):
         btn.add_css_class("play")
         btn.connect("clicked", lambda *_: self.emit(
             "force-requested" if self._running else "play-requested", game.id))
-        col.append(btn)
+        ach_label = Gtk.Label()
+        ach_box = Gtk.Box(spacing=8)
+        ach_box.append(Gtk.Image(icon_name=icons.trophy()))
+        ach_box.append(Gtk.Label(label=_("Conquistas")))
+        ach_box.append(ach_label)
+        ach_label.add_css_class("ach-count")
+        ach = Gtk.Button(child=ach_box, visible=False, valign=Gtk.Align.CENTER)
+        ach.add_css_class("hero-secondary")
+        ach.connect("clicked", lambda *_: self.emit("achievements-requested", game.id))
+        actions = Gtk.Box(spacing=12, halign=Gtk.Align.START)
+        actions.append(btn)
+        actions.append(ach)
+        col.append(actions)
         self._button = btn
+        self._ach_button, self._ach_label = ach, ach_label
         page.add_overlay(col)
         return page

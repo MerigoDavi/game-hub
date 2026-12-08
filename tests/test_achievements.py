@@ -335,3 +335,61 @@ def test_keyless_summary_capped_at_total():
     infos = [AchievementInfo("", f"Nome {i}", "", "", "", False, None) for i in range(2)]
     unlocks = {f"ACH_{i}": Unlock(f"ACH_{i}", None) for i in range(5)}
     assert summary(infos, unlocks) == (2, 2)
+
+
+JPG = b"\xff\xd8\xff\xe0" + b"0" * 32
+
+
+def _local(cfg, items, images=("a.jpg", "a_g.jpg")):
+    base = cfg.drive_c / "Games/G/steam_settings"
+    (base / "achievement_images").mkdir(parents=True, exist_ok=True)
+    for name in images:
+        (base / "achievement_images" / name).write_bytes(JPG)
+    (base / "achievements.json").write_text(json.dumps(items))
+    return base
+
+
+def test_local_schema_reads_goldberg_steam_settings(cfg):
+    g = _game(cfg)
+    base = _local(cfg, [
+        {"name": "ACH_A", "displayName": {"english": "Alpha", "brazilian": "Alfa"},
+         "description": "First", "hidden": 0,
+         "icon": "achievement_images/a.jpg", "icongray": "achievement_images\\a_g.jpg"},
+        {"name": "ACH_B", "displayName": "Beta", "hidden": "1", "icon": "../../escape.jpg"},
+        {"displayName": "no api name"},
+    ])
+    infos = ach.local_schema(g)
+    assert [i.api_name for i in infos] == ["ACH_A", "ACH_B"]
+    a, b = infos
+    assert a.name == "Alfa" and a.description == "First" and not a.hidden
+    assert a.icon == str((base / "achievement_images/a.jpg").resolve())
+    assert a.icon_gray == str((base / "achievement_images/a_g.jpg").resolve())
+    assert b.hidden and b.icon == ""  # paths outside steam_settings are ignored
+
+
+def test_card_summary_counts_total_from_local_schema(cfg):
+    g = _game(cfg)
+    _local(cfg, [{"name": "ACH_A"}, {"name": "ACH_B"}, {"name": "ACH_C"}])
+    _goldberg(cfg, {"ACH_A": {"earned": True, "earned_time": 1700000000}})
+    assert ach.card_summary(g, cfg) == (1, 3)
+
+
+def test_merge_keeps_local_icons_and_takes_steam_texts():
+    local = [AchievementInfo("A", "Alpha", "en", "/x/a.jpg", "/x/ag.jpg", False, None),
+             AchievementInfo("B", "Beta", "", "/x/b.jpg", "", False, None)]
+    steam = [AchievementInfo("A", "Alfa", "pt", "https://cdn.steamstatic.com/a.jpg", "", False, 12.5),
+             AchievementInfo("other", "beta", "", "", "", False, 3.0)]
+    a, b = ach.merge_schema(steam, local)
+    assert (a.name, a.description, a.icon, a.icon_gray, a.percent) == (
+        "Alfa", "pt", "/x/a.jpg", "/x/ag.jpg", 12.5)
+    assert b.name == "Beta" and b.percent == 3.0  # matched by name
+    assert ach.merge_schema(steam, []) == steam
+
+
+def test_icon_file_local_and_cached(tmp_path):
+    f = tmp_path / "a.jpg"
+    f.write_bytes(JPG)
+    assert ach.icon_file(str(f), tmp_path) == f
+    assert ach.icon_file(str(tmp_path / "missing.jpg"), tmp_path) is None
+    assert ach.icon_file("", tmp_path) is None
+    assert ach.icon_file("https://cdn.steamstatic.com/x.jpg", tmp_path) is None

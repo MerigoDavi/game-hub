@@ -193,6 +193,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("cancel-queued", lambda _w, key: self.cancel_queued(key))
         self.shelf.connect("cancel-install", lambda _w, gid: self._confirm_cancel_install(gid))
         self.hero.connect("force-requested", lambda _w, gid: self.force_play(gid))
+        self.hero.connect("achievements-requested", lambda _w, gid: self.open_achievements(gid))
+        self._ach_found: dict[str, tuple[int, int]] = {}
+        self._ach_ids: set[str] = set()
         self.couch = Couch(self, self.shelf, on_change=lambda _on: self.refresh())
         self.gamepad = (GamepadWatcher(self.couch.handle, None, self._pad_allowed)
                         if GamepadWatcher.available() else None)
@@ -1137,9 +1140,11 @@ class MainWindow(Adw.ApplicationWindow):
         self._ach_gen = gen = getattr(self, "_ach_gen", 0) + 1
 
         def work() -> None:
-            found = {}
+            found, ids = {}, set()
             for g in ok:
                 try:
+                    if achievements.find_appid(g) is not None:
+                        ids.add(g.id)
                     got = achievements.card_summary(g, cfg)
                 except Exception:
                     got = None
@@ -1148,11 +1153,18 @@ class MainWindow(Adw.ApplicationWindow):
 
             def apply() -> bool:
                 if gen == self._ach_gen:  # a newer rebuild superseded this one
+                    self._ach_found, self._ach_ids = found, ids
                     self.shelf.set_achievements(found)
+                    self._hero_achievements()
                 return False
             GLib.idle_add(apply)
         if ok:
             threading.Thread(target=work, daemon=True).start()
+
+    def _hero_achievements(self) -> None:
+        gid = self.selected
+        if gid:
+            self.hero.set_achievements(self._ach_found.get(gid), gid in self._ach_ids)
 
     def open_achievements(self, game_id: str) -> None:
         game = self.lib.get(game_id)
@@ -1163,7 +1175,8 @@ class MainWindow(Adw.ApplicationWindow):
         dialog = AchievementsDialog(game.name, cfg.achievements_dir)
         dialog.present(self)
 
-        def load(infos) -> tuple[list, tuple[int, int]]:
+        def load(steam) -> tuple[list, tuple[int, int]]:
+            infos = achievements.schema(game, cfg, appid, steam)
             unlocks = achievements.read_unlocks(game, cfg, appid) if appid else {}
             return achievements.build_rows(infos, unlocks), achievements.summary(infos, unlocks)
 
@@ -1184,9 +1197,16 @@ class MainWindow(Adw.ApplicationWindow):
             for r in rows:  # lazily fetch the icon each row actually shows
                 if dialog.closed:
                     return
+                if achievements.icon_file(achievements.row_icon_url(r), cfg.achievements_dir):
+                    continue  # shipped with the game or already downloaded
                 steamschema.download_icon(achievements.row_icon_url(r), cfg.achievements_dir,
                                           steamschema.icon_fetch)
             GLib.idle_add(show, rows, counts)
+            GLib.idle_add(refresh_counts)
+
+        def refresh_counts() -> bool:
+            self._load_achievement_cards(self.lib.games())  # the schema may now give totals
+            return False
 
         def show(rows, counts) -> bool:
             dialog.set_rows(rows, counts)
@@ -1359,6 +1379,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.hero.show_game(game, bool(last and last.id == game.id),
                                 self.runner.is_running(game.id),
                                 fmt.summary(game.playtime_s, game.last_played, datetime.now()))
+            self._hero_achievements()
         else:
             self.hero.set_running(self.runner.is_running(game.id))
 

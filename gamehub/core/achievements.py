@@ -4,6 +4,7 @@ Nothing here ever writes to an achievements file: they are only opened for readi
 from __future__ import annotations
 
 import configparser
+import dataclasses
 import json
 import logging
 import re
@@ -239,12 +240,109 @@ def build_rows(infos: list[AchievementInfo], unlocks: dict[str, Unlock]) -> list
     return _sort(rows)
 
 
+_LANGS = ("brazilian", "portuguese", "english")
+_ICON_EXT = (".jpg", ".jpeg", ".png")
+
+
+def _pick(value) -> str:
+    """A Goldberg text field: a plain string or a {language: text} map."""
+    if isinstance(value, dict):
+        for lang in _LANGS:
+            if isinstance(value.get(lang), str) and value[lang]:
+                return value[lang]
+        return next((v for v in value.values() if isinstance(v, str) and v), "")
+    return value if isinstance(value, str) else ""
+
+
+def _local_icon(base: Path, rel) -> str:
+    """An image shipped next to the schema, as an absolute path; "" if unusable."""
+    if not isinstance(rel, str) or not rel or "://" in rel:
+        return ""
+    rel = rel.replace("\\", "/")
+    if rel.startswith("/"):
+        return ""
+    try:
+        path = (base / rel).resolve()
+        path.relative_to(base.resolve())
+        ok = (path.suffix.lower() in _ICON_EXT and path.is_file()
+              and path.stat().st_size <= steamschema.MAX_ICON)
+    except (OSError, ValueError):
+        return ""
+    return str(path) if ok else ""
+
+
+def local_schema(game: Game) -> list[AchievementInfo]:
+    """The full list (names, images) a Goldberg/GSE setup ships in steam_settings/. Offline."""
+    base = Path(game.exe_path).parent / "steam_settings"
+    text = _read_text(base / "achievements.json")
+    if text is None:
+        return []
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return []
+    if not isinstance(data, list):
+        return []
+    out = []
+    for a in data:
+        if not isinstance(a, dict) or not isinstance(a.get("name"), str) or not a["name"]:
+            continue
+        hidden = str(a.get("hidden", "0")).strip().lower() not in ("0", "", "false")
+        out.append(AchievementInfo(
+            a["name"], _pick(a.get("displayName")) or pretty(a["name"]),
+            _pick(a.get("description")), _local_icon(base, a.get("icon")),
+            _local_icon(base, a.get("icongray") or a.get("icon_gray")), hidden, None))
+    return out
+
+
+def merge_schema(steam: list[AchievementInfo],
+                 local: list[AchievementInfo]) -> list[AchievementInfo]:
+    """Local list as the base (exact API names, images on disk); Steam adds translated
+    texts and global percentages where it can be matched."""
+    if not local:
+        return steam
+    by_api = {i.api_name: i for i in steam}
+    by_name = {_norm(i.name): i for i in steam if i.name}
+    out = []
+    for loc in local:
+        s = by_api.get(loc.api_name)
+        if s is not None:
+            loc = dataclasses.replace(
+                loc, name=s.name or loc.name, description=s.description or loc.description,
+                icon=loc.icon or s.icon, icon_gray=loc.icon_gray or s.icon_gray,
+                percent=s.percent)
+        else:
+            s = by_name.get(_norm(loc.name))
+            if s is not None:
+                loc = dataclasses.replace(loc, percent=s.percent)
+        out.append(loc)
+    return out
+
+
+def schema(game: Game, cfg: Config, appid: int | None,
+           steam: list[AchievementInfo] | None = None) -> list[AchievementInfo]:
+    """Everything known about the game's achievements, without network."""
+    if steam is None:
+        steam = steamschema.cached(appid, cfg.achievements_dir) if appid else []
+    return merge_schema(steam, local_schema(game))
+
+
+def icon_file(ref: str, cache_dir: Path) -> Path | None:
+    """The image to show: a file shipped with the game, or a downloaded Steam icon."""
+    if not ref:
+        return None
+    if ref.startswith("/"):
+        p = Path(ref)
+        return p if p.is_file() else None
+    return steamschema.icon_path(ref, cache_dir)
+
+
 def card_summary(game: Game, cfg: Config) -> tuple[int, int] | None:
     """(unlocked, total) from the cached schema and the emulator files, no network."""
     appid = find_appid(game)
     if appid is None:
         return None
-    infos = steamschema.cached(appid, cfg.achievements_dir)
+    infos = schema(game, cfg, appid)
     unlocked, total = summary(infos, read_unlocks(game, cfg, appid))
     return (unlocked, total) if (total > 0 or unlocked > 0) else None
 
@@ -308,10 +406,9 @@ class Watcher:
         if self.appid is None:
             return pretty(api_name), None
         cache = self.cfg.achievements_dir
-        for info in steamschema.cached(self.appid, cache):
+        for info in schema(self.game, self.cfg, self.appid):
             if info.api_name == api_name:
-                return info.name or pretty(api_name), (
-                    steamschema.icon_path(info.icon, cache) if info.icon else None)
+                return info.name or pretty(api_name), icon_file(info.icon, cache)
         return pretty(api_name), None
 
     def poll(self) -> None:

@@ -9,8 +9,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk, Pango
 
 from gamehub.core import fmt
-from gamehub.core.achievements import Row, row_icon_url
-from gamehub.core.steamschema import icon_path
+from gamehub.core.achievements import Row, icon_file, row_icon_url
 from gamehub.i18n import N_, _, ngettext
 from gamehub.ui import icons
 
@@ -82,8 +81,8 @@ class AchievementsDialog(Adw.Dialog):
             subtitle = "\n".join(x for x in (r.description, " · ".join(extra)) if x)
             row = Adw.ActionRow(title=r.name, subtitle=subtitle, title_lines=0,
                                 subtitle_lines=0, use_markup=False)
-            path = icon_path(row_icon_url(r), self._cache_dir)
-            img = Gtk.Image(pixel_size=48)
+            path = icon_file(row_icon_url(r), self._cache_dir)
+            img = Gtk.Image(pixel_size=56)
             if path is not None:
                 img.set_from_file(str(path))
             else:
