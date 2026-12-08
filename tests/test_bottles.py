@@ -177,3 +177,14 @@ def test_corrupt_yml_is_unreadable_not_fatal_and_never_overwritten(cfg):
     assert b.set_program_options("X", {"fsr": True}) is False
     assert b.remove_program("X") is False
     assert cfg.bottle_yml.read_text(encoding="utf-8") == broken
+
+
+def test_write_refuses_unreadable_bottle_yml(cfg):
+    import pytest
+    from gamehub.core.bottles import Bottles
+    cfg.bottle_yml.parent.mkdir(parents=True, exist_ok=True)
+    cfg.bottle_yml.write_text("{{{ not yaml", encoding="utf-8")
+    b = Bottles(cfg)
+    with pytest.raises(OSError):
+        b._write({"Parameters": {}})
+    assert cfg.bottle_yml.read_text(encoding="utf-8") == "{{{ not yaml"

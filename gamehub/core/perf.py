@@ -39,7 +39,10 @@ def missing(bottle_data: dict, has_ntsync: bool, first: bool = True) -> tuple[di
 def apply(bottles: Bottles, has_ntsync: bool | None = None, first: bool = True) -> bool:
     if has_ntsync is None:
         has_ntsync = Path("/dev/ntsync").exists()
-    params, env = missing(bottles.bottle_data(), has_ntsync, first)
+    data = bottles.bottle_data()
+    if not data:
+        return False  # missing or unreadable bottle.yml: change nothing
+    params, env = missing(data, has_ntsync, first)
     if params or env:
         bottles.backup_yml()  # one backup of the original, before the first edit
     if params:

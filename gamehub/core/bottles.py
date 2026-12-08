@@ -178,6 +178,13 @@ class Bottles:
 
     def _write(self, data: dict) -> None:
         yml = self.cfg.bottle_yml
+        if yml.exists():
+            try:
+                ok = isinstance(yaml.safe_load(yml.read_text(encoding="utf-8")), dict)
+            except (OSError, yaml.YAMLError):
+                ok = False
+            if not ok:
+                raise OSError("bottle.yml ilegível: não vou sobrescrever")
         self.backup_yml()
         tmp = yml.with_name(yml.name + ".gamehub.tmp")
         tmp.write_text(
