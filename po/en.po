@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: game-hub\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-08 15:01-0300\n"
+"POT-Creation-Date: 2026-12-08 15:14-0300\n"
 "PO-Revision-Date: 2026-12-07 22:00-0300\n"
 "Last-Translator: Game Hub\n"
 "Language-Team: English\n"
@@ -824,6 +824,12 @@ msgstr "Recently played"
 msgid "Tempo de jogo"
 msgstr "Play time"
 
+msgid "Automático (sistema)"
+msgstr "Automatic (system)"
+
+msgid "Idioma"
+msgstr "Language"
+
 msgid "Sobre"
 msgstr "About"
 
@@ -896,6 +902,28 @@ msgstr "Choose executable(s)"
 
 msgid "Esse jogo já está na fila"
 msgstr "That game is already in the queue"
+
+msgid "Não foi possível salvar o idioma"
+msgstr "Could not save the language"
+
+msgid "Reabrir o Game Hub?"
+msgstr "Reopen Game Hub?"
+
+msgid "O novo idioma aparece quando o Game Hub é reaberto."
+msgstr "The new language shows up when Game Hub reopens."
+
+msgid ""
+"O novo idioma aparece na próxima vez que você abrir o Game Hub (agora há um "
+"jogo ou uma instalação em andamento)."
+msgstr ""
+"The new language shows up the next time you open Game Hub (a game or an "
+"install is running right now)."
+
+msgid "Depois"
+msgstr "Later"
+
+msgid "Reabrir agora"
+msgstr "Reopen now"
 
 msgid "Fechar o Game Hub?"
 msgstr "Close Game Hub?"

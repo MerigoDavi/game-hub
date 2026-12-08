@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Game Hub
-Comment=Instale e jogue seus jogos de Windows
-Comment[en]=Install and play your Windows games
+Comment=Install and play your Windows games
+Comment[pt_BR]=Instale e jogue seus jogos de Windows
 Exec=python3 -m gamehub
 Path=@REPO_DIR@
 Icon=io.github.gamehub

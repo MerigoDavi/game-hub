@@ -9,8 +9,10 @@ def _pt_locale(monkeypatch):
     for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("LANG", "pt_BR.UTF-8")
+    i18n.set_language(None)
     i18n.reset()
     yield
+    i18n.set_language(None)
     i18n.reset()
 
 

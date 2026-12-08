@@ -11,10 +11,24 @@ DOMAIN = "game-hub"
 LOCALEDIR = Path(gamehub.__file__).parent / "locale"
 
 _translation: _gettext.NullTranslations | None = None
+_override: str | None = None  # the language chosen in the app; None follows the system
+LANGUAGES = ("pt", "en")
+_CODES = {"pt": "pt_BR", "en": "en"}
+
+
+def set_language(code: str | None) -> None:
+    """Use `code` ("pt"/"en") instead of the system language; None goes back to it."""
+    global _override, _translation
+    code = code if code in LANGUAGES else None
+    if code != _override:
+        _override = code
+        _translation = None
 
 
 def _languages() -> list[str]:
-    """Ordered language codes from the environment (LANGUAGE list first)."""
+    """Ordered language codes: the app's choice, else the environment (LANGUAGE first)."""
+    if _override:
+        return [_CODES[_override]]
     for var in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         value = os.environ.get(var, "")
         if not value:

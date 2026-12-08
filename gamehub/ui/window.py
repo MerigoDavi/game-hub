@@ -121,7 +121,17 @@ class MainWindow(Adw.ApplicationWindow):
         layout_action.connect("change-state", self._on_layout)
         self.add_action(layout_action)
         self._layout_action = layout_action
+        lang_action = Gio.SimpleAction.new_stateful(
+            "language", GLib.VariantType.new("s"),
+            GLib.Variant("s", cfg.language or "system"))
+        lang_action.connect("change-state", self._on_language)
+        self.add_action(lang_action)
+        lang_menu = Gio.Menu()
+        for label, value in ((_("Automático (sistema)"), "system"),
+                             ("Português", "pt"), ("English", "en")):
+            lang_menu.append(label, f"win.language('{value}')")
         menu = Gio.Menu()
+        menu.append_submenu(_("Idioma"), lang_menu)
         menu.append(_("Testar controle"), "win.test-controller")
         menu.append(_("Preferências da garrafa"), "app.bottle-prefs")
         menu.append(_("Sobre"), "app.about")
@@ -410,6 +420,38 @@ class MainWindow(Adw.ApplicationWindow):
         if self._pending_paths and not self._add_open:
             self.handle_path(self._pending_paths.pop(0))
         return False
+
+    def _on_language(self, action, value) -> None:
+        choice = value.get_string()
+        if choice == action.get_state().get_string():
+            return
+        try:
+            save_overrides(self.cfg.config_file,
+                           language=None if choice == "system" else choice)
+        except (ValueError, OSError):
+            self.toast(_("Não foi possível salvar o idioma"))
+            return
+        action.set_state(value)
+        can_restart = not (self.runner.running or len(self.queue) or self._busy or self._sizing)
+        dlg = Adw.AlertDialog(
+            heading=_("Reabrir o Game Hub?"),
+            body=_("O novo idioma aparece quando o Game Hub é reaberto.") if can_restart else
+            _("O novo idioma aparece na próxima vez que você abrir o Game Hub "
+              "(agora há um jogo ou uma instalação em andamento)."))
+        dlg.add_response("later", _("Depois"))
+        if can_restart:
+            dlg.add_response("restart", _("Reabrir agora"))
+            dlg.set_response_appearance("restart", Adw.ResponseAppearance.SUGGESTED)
+            dlg.set_default_response("restart")
+        dlg.set_close_response("later")
+        dlg.connect("response", lambda _d, r: r == "restart" and self._restart())
+        dlg.present(self)
+
+    def _restart(self) -> None:
+        app = self.get_application()
+        app.restart_requested = True
+        self._closing_ok = True
+        app.quit()
 
     def _on_close_request(self, *_args) -> bool:
         """Confirm before closing with work pending (the queue itself is saved)."""

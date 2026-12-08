@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -22,6 +23,7 @@ class GameHubApp(Adw.Application):
         super().__init__(application_id="io.github.gamehub")
         self.home = home
         self.window: MainWindow | None = None
+        self.restart_requested = False  # set by the language menu
 
     def do_startup(self):
         Adw.Application.do_startup(self)
@@ -60,4 +62,20 @@ class GameHubApp(Adw.Application):
 
 
 def main(home: str | Path | None = None) -> int:
-    return GameHubApp(home).run(sys.argv[:1])
+    app = GameHubApp(home)
+    rc = app.run(sys.argv[:1])
+    if app.restart_requested:
+        _relaunch()
+    return rc
+
+
+def _relaunch() -> None:
+    """Start over in this process (the D-Bus name goes away with the old image)."""
+    import gamehub
+    pkg_parent = str(Path(gamehub.__file__).resolve().parents[1])
+    path = os.environ.get("PYTHONPATH", "")
+    if pkg_parent not in path.split(os.pathsep):
+        os.environ["PYTHONPATH"] = pkg_parent + (os.pathsep + path if path else "")
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(sys.executable, [sys.executable, "-m", "gamehub"])

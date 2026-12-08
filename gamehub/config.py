@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from gamehub import i18n
 from gamehub.i18n import _
 
 DEFAULT_BOTTLE = "Jogos"
@@ -20,6 +21,7 @@ class Config:
     steamgriddb_key: str | None = None
     check_updates: bool = True
     steam_api_key: str | None = None
+    language: str | None = None  # "pt" / "en"; None follows the system
 
     @property
     def bottle_dir(self) -> Path:
@@ -102,6 +104,9 @@ def load_config(home: Path | None = None, errors: list[str] | None = None) -> Co
             if errors is not None:
                 errors.append(_("O config.json do Game Hub é inválido; usando o padrão."))
 
+    language = overrides.get("language") if overrides.get("language") in i18n.LANGUAGES else None
+    i18n.set_language(language)  # every entry point loads the config first
+
     def pick(key: str, default: Path) -> Path:
         return Path(overrides[key]).expanduser() if key in overrides else default
 
@@ -121,4 +126,5 @@ def load_config(home: Path | None = None, errors: list[str] | None = None) -> Co
         check_updates=overrides.get("check_updates") is not False,
         steam_api_key=(overrides.get("steam_api_key").strip() or None)
         if isinstance(overrides.get("steam_api_key"), str) else None,
+        language=language,
     )
