@@ -74,6 +74,9 @@ class Bottles:
             argv += ["--", *extra_args]  # "--" so bottles-cli doesn't parse "-monitor" itself
         return argv
 
+    def shell_argv(self, command: str) -> list[str]:
+        return CLI + ["shell", "-b", self.cfg.bottle, "-i", command]
+
     def launch(self, program_name: str, extra_args: list[str] | tuple = ()) -> subprocess.Popen:
         return self._spawn(self.run_argv(program_name, extra_args), program_name)
 

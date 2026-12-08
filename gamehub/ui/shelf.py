@@ -50,6 +50,13 @@ class Shelf(Gtk.ScrolledWindow):
         self._progress_labels: dict[str, Gtk.Label] = {}
         self.monitors: list[tuple[int, str]] = []  # (unity number, label), set by the window
         self.play_blocked = False  # set by the window while an install runs
+        self.couch = False  # couch mode: bigger cards, no menu buttons in the focus path
+        self._plays: dict[str, Gtk.Widget] = {}
+        self._focus_gid: str | None = None  # last card that had keyboard/pad focus
+
+    def _size(self) -> tuple[int, int]:
+        k = 1.4 if self.couch else 1.0
+        return int(CARD_W * k), int(CARD_H * k)
 
     def set_progress(self, game_id: str, text: str) -> None:
         self._progress[game_id] = text
@@ -85,6 +92,7 @@ class Shelf(Gtk.ScrolledWindow):
             self._box.remove(child)
             child = nxt
         self._cards = {}
+        self._plays = {}
         self._progress_labels = {}
         for game in games:
             card = self._make_card(game)
@@ -92,6 +100,9 @@ class Shelf(Gtk.ScrolledWindow):
             self._box.append(card)
         self._box.append(self._make_add())
         self.select(selected, emit=False)
+        keep = self._focus_gid
+        if self.couch and keep in self._plays:  # a rebuild must not drop the pad's place
+            GLib.idle_add(self._refocus, keep)
 
     def select(self, game_id: str | None, emit: bool = True) -> None:
         if self._selected in self._cards:
@@ -105,7 +116,7 @@ class Shelf(Gtk.ScrolledWindow):
     def _make_add(self) -> Gtk.Widget:
         btn = Gtk.Button(valign=Gtk.Align.START, margin_top=6)
         btn.add_css_class("card-add")
-        btn.set_size_request(CARD_W, CARD_H)
+        btn.set_size_request(*self._size())
         label = Gtk.Label(label="+ Adicionar")
         btn.set_child(label)
         btn.connect("clicked", lambda *_: self.emit("add-requested"))
@@ -118,7 +129,7 @@ class Shelf(Gtk.ScrolledWindow):
         overlay = Gtk.Overlay()
         overlay.add_css_class("card")
         overlay.set_overflow(Gtk.Overflow.HIDDEN)
-        overlay.set_size_request(CARD_W, CARD_H)
+        overlay.set_size_request(*self._size())
         overlay.set_halign(Gtk.Align.START)
         overlay.set_valign(Gtk.Align.START)
         wrap.append(overlay)
@@ -150,6 +161,10 @@ class Shelf(Gtk.ScrolledWindow):
             play.add_css_class("card-play")
             play.add_css_class("circular")
             play.connect("clicked", lambda *_: self.emit("play-requested", game.id))
+            focus = Gtk.EventControllerFocus()
+            focus.connect("enter", lambda *_: self._card_focused(game.id))
+            play.add_controller(focus)
+            self._plays[game.id] = play
             if self.play_blocked:
                 play.set_sensitive(False)
                 play.set_tooltip_text("Aguarde a instalação terminar")
@@ -164,6 +179,17 @@ class Shelf(Gtk.ScrolledWindow):
         else:
             overlay.add_overlay(self._make_status(game))
         return wrap
+
+    def _refocus(self, game_id: str) -> bool:
+        play = self._plays.get(game_id)
+        if play is not None:
+            play.grab_focus()
+        return False
+
+    def _card_focused(self, game_id: str) -> None:
+        self._focus_gid = game_id
+        if self.couch and game_id != self._selected:
+            self.select(game_id)
 
     def _make_menu(self, game) -> Gtk.Widget:
         group = Gio.SimpleActionGroup()
@@ -224,6 +250,7 @@ class Shelf(Gtk.ScrolledWindow):
                              margin_top=6, margin_end=6)
         btn.add_css_class("card-menu")
         btn.add_css_class("circular")
+        btn.set_focusable(not self.couch)
         btn.insert_action_group("card", group)
         return btn
 

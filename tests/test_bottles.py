@@ -135,3 +135,9 @@ def test_set_program_options_backup_written(cfg):
     b.set_program_options("Am I Nima", {"fsr": True})
     bak = cfg.bottle_yml.with_name(cfg.bottle_yml.name + ".gamehub.bak")
     assert bak.read_text() == before
+
+
+def test_shell_argv(cfg):
+    b, _, _ = make(cfg)
+    assert b.shell_argv("control joy.cpl") == CLI + [
+        "shell", "-b", "Jogos", "-i", "control joy.cpl"]

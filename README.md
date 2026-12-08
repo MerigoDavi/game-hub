@@ -49,10 +49,10 @@ libera a pasta `~/Games/Instaladores`. Leva alguns minutos, só na primeira vez.
 
    | Distro | Comando |
    |---|---|
-   | Ubuntu / Mint / Debian | `sudo apt install python3-gi python3-yaml gir1.2-gtk-4.0 gir1.2-adw-1 flatpak libnotify-bin x11-xserver-utils` |
-   | Fedora | `sudo dnf install python3-gobject python3-pyyaml gtk4 libadwaita flatpak libnotify xrandr` |
-   | Arch / Manjaro | `sudo pacman -S --needed python-gobject python-yaml gtk4 libadwaita flatpak libnotify xorg-xrandr` |
-   | openSUSE | `sudo zypper install python3-gobject python3-PyYAML typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 flatpak libnotify-tools xrandr` |
+   | Ubuntu / Mint / Debian | `sudo apt install python3-gi python3-yaml gir1.2-gtk-4.0 gir1.2-adw-1 flatpak libnotify-bin x11-xserver-utils gir1.2-manette-0.2` |
+   | Fedora | `sudo dnf install python3-gobject python3-pyyaml gtk4 libadwaita flatpak libnotify xrandr libmanette` |
+   | Arch / Manjaro | `sudo pacman -S --needed python-gobject python-yaml gtk4 libadwaita flatpak libnotify xorg-xrandr libmanette` |
+   | openSUSE | `sudo zypper install python3-gobject python3-PyYAML typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 flatpak libnotify-tools xrandr typelib-1_0-Manette-0_2` |
 
 2. Baixe e rode o instalador (não precisa de root):
 
@@ -80,6 +80,10 @@ deixe terminar a configuração inicial e tente de novo.
 
 - **Controle:** controles de Xbox, PS4 e PS5 conectados (USB ou Bluetooth) funcionam
   como controle padrão nos jogos.
+- **Modo sofá:** o botão de tela cheia (ou **F11**, ou **Start** no controle) deixa a tela
+  cheia, com capas maiores. Direcionais ou analógico esquerdo movem, **A** abre, **B** volta.
+  Precisa da **libmanette** (opcional; o menu tem **Testar controle**). Com um jogo aberto,
+  o controle é só do jogo.
 - **Jogo travou / "não acontece nada" ao clicar em Jogar:** use **Forçar abrir**, que fecha
   os jogos abertos e abre de novo.
 - **Erro de CRC / Unarc no instalador:** no Bottles, troque o runner da garrafa para um

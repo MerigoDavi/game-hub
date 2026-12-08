@@ -29,6 +29,9 @@ from gamehub.config import save_overrides
 from gamehub.core.running import game_process_running, windows_program_running
 from gamehub.core.safety import safe_rmtree
 from gamehub.core.uninstall import uninstall
+from gamehub.ui.controller_dialog import ControllerDialog
+from gamehub.ui.couch import Couch
+from gamehub.ui.gamepad import GamepadWatcher
 from gamehub.ui.add_dialog import AddDialog, ArtFetch
 from gamehub.ui.hero import Hero
 from gamehub.ui.bottle_dialog import BottleDialog
@@ -107,9 +110,17 @@ class MainWindow(Adw.ApplicationWindow):
             sort_menu.append(label, f"win.sort('{value}')")
         menu = Gio.Menu()
         menu.append_section("Ordenar por", sort_menu)
+        menu.append("Testar controle", "win.test-controller")
         menu.append("Preferências da garrafa", "app.bottle-prefs")
         menu.append("Sobre", "app.about")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
+        couch_btn = Gtk.Button(icon_name="view-fullscreen-symbolic",
+                               tooltip_text="Modo sofá (F11)")
+        couch_btn.connect("clicked", lambda *_: self.couch.toggle())
+        header.pack_end(couch_btn)
+        test_pad = Gio.SimpleAction.new("test-controller", None)
+        test_pad.connect("activate", lambda *_: self.open_controller_test())
+        self.add_action(test_pad)
         view.add_top_bar(header)
         self.view = "todos"
         self.search_entry = Gtk.SearchEntry(placeholder_text="Buscar jogos", hexpand=True)
@@ -132,6 +143,12 @@ class MainWindow(Adw.ApplicationWindow):
             Gtk.ShortcutTrigger.parse_string("<Control>f"),
             Gtk.CallbackAction.new(lambda *_: search_btn.set_active(True) or
                                    self.search_entry.grab_focus() or True)))
+        shortcuts.add_shortcut(Gtk.Shortcut.new(
+            Gtk.ShortcutTrigger.parse_string("F11"),
+            Gtk.CallbackAction.new(lambda *_: self.couch.toggle() or True)))
+        shortcuts.add_shortcut(Gtk.Shortcut.new(
+            Gtk.ShortcutTrigger.parse_string("Escape"),
+            Gtk.CallbackAction.new(self._escape_couch)))
         self.add_controller(shortcuts)
         views = Gtk.Box(spacing=0, halign=Gtk.Align.CENTER, margin_top=6, margin_bottom=6)
         views.add_css_class("linked")
@@ -171,6 +188,9 @@ class MainWindow(Adw.ApplicationWindow):
         self.shelf.connect("cancel-queued", lambda _w, key: self.cancel_queued(key))
         self.shelf.connect("cancel-install", lambda _w, gid: self._confirm_cancel_install(gid))
         self.hero.connect("force-requested", lambda _w, gid: self.force_play(gid))
+        self.couch = Couch(self, self.shelf, on_change=lambda _on: self.refresh())
+        self.gamepad = (GamepadWatcher(self.couch.handle, None, self._pad_allowed)
+                        if GamepadWatcher.available() else None)
         self.shelf.monitors = self._monitor_choices()
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         main.append(self.hero)
@@ -1136,6 +1156,20 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_search_mode(self, bar, _pspec) -> None:
         if not bar.get_search_mode():
             self.search_entry.set_text("")  # never leave a hidden filter behind
+
+    def _pad_allowed(self) -> bool:
+        """Pad input drives the hub only while it is in front and no game is running:
+        a running game reads the pad itself."""
+        return self.is_active() and not self.runner.running and not self.runner.forcing
+
+    def _escape_couch(self, *_) -> bool:
+        if not self.couch.active or self.get_visible_dialog() is not None:
+            return False
+        self.couch.set_active(False)
+        return True
+
+    def open_controller_test(self) -> None:
+        ControllerDialog(self.gamepad, self.bottles, self.toast).present(self)
 
     def _on_type_to_search(self, _ctl, keyval, _code, state) -> bool:
         """Typing on the shelf starts a search; never while a dialog is open or a field has focus."""

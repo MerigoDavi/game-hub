@@ -32,11 +32,11 @@ distro_family() {
 
 deps_hint() {
     case "$(distro_family)" in
-        debian) echo "sudo apt install python3-gi python3-yaml gir1.2-gtk-4.0 gir1.2-adw-1 flatpak libnotify-bin x11-xserver-utils" ;;
-        fedora) echo "sudo dnf install python3-gobject python3-pyyaml gtk4 libadwaita flatpak libnotify xrandr" ;;
-        arch)   echo "sudo pacman -S --needed python-gobject python-yaml gtk4 libadwaita flatpak libnotify xorg-xrandr" ;;
-        suse)   echo "sudo zypper install python3-gobject python3-PyYAML typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 flatpak libnotify-tools xrandr" ;;
-        *)      echo "instale pelo gerenciador da sua distro: PyGObject, PyYAML, GTK 4, libadwaita (1.5+), flatpak, notify-send e xrandr" ;;
+        debian) echo "sudo apt install python3-gi python3-yaml gir1.2-gtk-4.0 gir1.2-adw-1 flatpak libnotify-bin x11-xserver-utils gir1.2-manette-0.2" ;;
+        fedora) echo "sudo dnf install python3-gobject python3-pyyaml gtk4 libadwaita flatpak libnotify xrandr libmanette" ;;
+        arch)   echo "sudo pacman -S --needed python-gobject python-yaml gtk4 libadwaita flatpak libnotify xorg-xrandr libmanette" ;;
+        suse)   echo "sudo zypper install python3-gobject python3-PyYAML typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 flatpak libnotify-tools xrandr typelib-1_0-Manette-0_2" ;;
+        *)      echo "instale pelo gerenciador da sua distro: PyGObject, PyYAML, GTK 4, libadwaita (1.5+), flatpak, notify-send, xrandr e libmanette (opcional)" ;;
     esac
 }
 

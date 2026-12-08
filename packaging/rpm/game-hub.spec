@@ -17,6 +17,7 @@ Requires:       (typelib-1_0-Adw-1 >= 1.5 if openSUSE-release else libadwaita >=
 Requires:       flatpak
 Recommends:     (libnotify or libnotify-tools)
 Recommends:     xrandr
+Recommends:     (typelib-1_0-Manette-0_2 if openSUSE-release else libmanette)
 
 %description
 Aplicativo GTK4/libadwaita que instala, abre e desinstala jogos de Windows
