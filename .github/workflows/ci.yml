@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 python3-yaml python3-pytest
+          sudo apt-get install -y python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 python3-yaml python3-pytest gettext
       - run: python3 -m pytest -q
 
   deb:
@@ -24,6 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gettext
       - run: packaging/debian/build-deb.sh
       - uses: actions/upload-artifact@v4
         with: { name: deb, path: "*.deb" }
@@ -33,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     container: fedora:latest
     steps:
-      - run: dnf install -y git make rpm-build
+      - run: dnf install -y git make rpm-build gettext
       - uses: actions/checkout@v4
       - run: |
           git config --global --add safe.directory "$PWD"
@@ -49,7 +50,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
-      - run: pacman -Syu --noconfirm git make base-devel
+      - run: pacman -Syu --noconfirm git make base-devel gettext
       - uses: actions/checkout@v4
       - run: |
           git config --global --add safe.directory "$PWD"
@@ -69,7 +70,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y debhelper devscripts make
+          sudo apt-get install -y debhelper devscripts make gettext
           dpkg-buildpackage -us -uc -b
 
   aur:

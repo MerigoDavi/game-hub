@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from gamehub.core.library import Art
+from gamehub.i18n import _
 
 SEARCH_URL = "https://store.steampowered.com/api/storesearch/"
 CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps/{appid}/{file}"
@@ -105,19 +106,19 @@ def set_custom_cover(game_id: str, image: Path, art_dir: Path) -> Path:
     """Copy a user-chosen image to art_dir/<id>/cover-custom.<ext>. ValueError when unusable."""
     image = Path(image)
     if image.suffix.lower() not in IMAGE_EXTS:
-        raise ValueError("Formato de imagem não suportado")
+        raise ValueError(_("Formato de imagem não suportado"))
     try:
         if image.stat().st_size > MAX_COVER_BYTES:
-            raise ValueError("Imagem grande demais (máximo 20 MB)")
+            raise ValueError(_("Imagem grande demais (máximo 20 MB)"))
         with open(image, "rb") as f:
             data = f.read(MAX_COVER_BYTES + 1)
     except OSError as exc:
-        raise ValueError(f"Não consegui ler a imagem: {exc}") from exc
+        raise ValueError(_("Não consegui ler a imagem: {exc}").format(exc=exc)) from exc
     if len(data) > MAX_COVER_BYTES:
-        raise ValueError("Imagem grande demais (máximo 20 MB)")
+        raise ValueError(_("Imagem grande demais (máximo 20 MB)"))
     ext = _image_ext(data)
     if ext is None:
-        raise ValueError("O arquivo não é uma imagem válida")
+        raise ValueError(_("O arquivo não é uma imagem válida"))
     dest = Path(art_dir) / game_id / f"{CUSTOM_PREFIX}{ext}"
     _write_atomic(dest, data)
     for other in dest.parent.glob(CUSTOM_PREFIX + ".*"):

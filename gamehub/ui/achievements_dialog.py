@@ -11,16 +11,17 @@ from gi.repository import Adw, Gtk, Pango
 from gamehub.core import fmt
 from gamehub.core.achievements import Row, row_icon_url
 from gamehub.core.steamschema import icon_path
+from gamehub.i18n import N_, _, ngettext
 from gamehub.ui import icons
 
-EMPTY = "Este jogo não grava conquistas que o Game Hub consiga ler."
+EMPTY = N_("Este jogo não grava conquistas que o Game Hub consiga ler.")
 
 
 class AchievementsDialog(Adw.Dialog):
     """Read-only list of a game's achievements, unlocked first. All text is plain."""
 
     def __init__(self, game_name: str, cache_dir):
-        super().__init__(title="Conquistas", content_width=520, content_height=640)
+        super().__init__(title=_("Conquistas"), content_width=520, content_height=640)
         self._cache_dir = cache_dir  # the achievements cache; icons live under it
         self.closed = False
         self.connect("closed", lambda *_: setattr(self, "closed", True))
@@ -42,8 +43,8 @@ class AchievementsDialog(Adw.Dialog):
         self._list = Adw.PreferencesGroup()
         self._page.add(self._list)
         self._page.set_vexpand(True)
-        self._status = Adw.StatusPage(icon_name=icons.trophy(), title="Sem conquistas",
-                                      description=EMPTY, visible=False, vexpand=True)
+        self._status = Adw.StatusPage(icon_name=icons.trophy(), title=_("Sem conquistas"),
+                                      description=_(EMPTY), visible=False, vexpand=True)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         for w in (head, self._page, self._status):
             box.append(w)
@@ -64,16 +65,20 @@ class AchievementsDialog(Adw.Dialog):
         if empty:
             return
         done, total = counts or (sum(r.unlocked for r in rows), len(rows))
-        self._count.set_label(f"{done} desbloqueadas de {total}" if total
-                              else f"{done} desbloqueadas")
+        self._count.set_label(
+            ngettext("{done} desbloqueada de {total}", "{done} desbloqueadas de {total}",
+                     done).format(done=done, total=total) if total
+            else ngettext("{done} desbloqueada", "{done} desbloqueadas", done).format(done=done))
         self._bar.set_fraction(done / total if total else 0.0)
         now = datetime.now()
         for r in rows:
             extra = []
             if r.unlocked and r.unlocked_at:
-                extra.append("Desbloqueada " + fmt.when(r.unlocked_at.isoformat(), now))
+                extra.append(_("Desbloqueada {when}").format(
+                    when=fmt.when(r.unlocked_at.isoformat(), now)))
             if r.percent is not None:
-                extra.append(f"{r.percent:.1f}% dos jogadores".replace(".", ","))
+                extra.append(_("{percent}% dos jogadores").format(
+                    percent=f"{r.percent:.1f}".replace(".", _(","))))
             subtitle = "\n".join(x for x in (r.description, " · ".join(extra)) if x)
             row = Adw.ActionRow(title=r.name, subtitle=subtitle, title_lines=0,
                                 subtitle_lines=0, use_markup=False)

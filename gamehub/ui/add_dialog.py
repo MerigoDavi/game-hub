@@ -12,6 +12,7 @@ from gi.repository import Adw, GLib, Gtk
 
 from gamehub.core.art import fetch_art
 from gamehub.ui.hero import KenBurnsPicture, load_texture
+from gamehub.i18n import _
 
 CARD_W, CARD_H = 150, 225
 
@@ -52,7 +53,7 @@ class AddDialog(Adw.Dialog):
     """Confirm a dropped/picked game. on_confirm(name, fetch) / on_cancel(fetch)."""
 
     def __init__(self, source, fetch: ArtFetch, on_confirm: Callable, on_cancel: Callable):
-        super().__init__(title="Adicionar jogo", content_width=420)
+        super().__init__(title=_("Adicionar jogo"), content_width=420)
         self._fetch, self._on_confirm, self._on_cancel = fetch, on_confirm, on_cancel
         self._edited = False
         self._setting = False
@@ -75,7 +76,7 @@ class AddDialog(Adw.Dialog):
         self._cover.add_overlay(self._spinner)
         box.append(self._cover)
 
-        self._row = Adw.EntryRow(title="Nome", text=source.suggested_name)
+        self._row = Adw.EntryRow(title=_("Nome"), text=source.suggested_name)
         self._row.connect("changed", self._on_changed)
         self._row.connect("entry-activated", lambda *_: self._install())
         group = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
@@ -83,14 +84,14 @@ class AddDialog(Adw.Dialog):
         group.append(self._row)
         box.append(group)
 
-        caption = ("Instalador detectado" if source.kind == "installer"
-                   else "Jogo pronto para jogar")
+        caption = (_("Instalador detectado") if source.kind == "installer"
+                   else _("Jogo pronto para jogar"))
         box.append(Gtk.Label(label=caption, css_classes=["caption", "dim-label"]))
 
         buttons = Gtk.Box(spacing=12, homogeneous=True)
-        cancel = Gtk.Button(label="Cancelar")
+        cancel = Gtk.Button(label=_("Cancelar"))
         cancel.connect("clicked", lambda *_: self.close())
-        self._install_btn = Gtk.Button(label="Instalar", css_classes=["suggested-action"])
+        self._install_btn = Gtk.Button(label=_("Instalar"), css_classes=["suggested-action"])
         self._install_btn.connect("clicked", lambda *_: self._install())
         buttons.append(cancel)
         buttons.append(self._install_btn)

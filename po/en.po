@@ -1,0 +1,1082 @@
+# English translation of Game Hub.
+# This file is distributed under the same license as the game-hub package.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: game-hub\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-07 22:02-0300\n"
+"PO-Revision-Date: 2026-12-07 22:00-0300\n"
+"Last-Translator: Game Hub\n"
+"Language-Team: English\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "config.json ilegível"
+msgstr "config.json is unreadable"
+
+msgid "config.json inválido"
+msgstr "config.json is invalid"
+
+msgid "O config.json do Game Hub é inválido; usando o padrão."
+msgstr "The Game Hub config.json is invalid; using the defaults."
+
+msgid "Conquista secreta"
+msgstr "Secret achievement"
+
+msgid "Conquista desbloqueada"
+msgstr "Achievement unlocked"
+
+msgid "Formato de imagem não suportado"
+msgstr "Unsupported image format"
+
+msgid "Imagem grande demais (máximo 20 MB)"
+msgstr "Image too large (20 MB max)"
+
+#, python-brace-format
+msgid "Não consegui ler a imagem: {exc}"
+msgstr "Could not read the image: {exc}"
+
+msgid "O arquivo não é uma imagem válida"
+msgstr "The file is not a valid image"
+
+#, python-brace-format
+msgid "não deu para preparar o instalador: {exc}"
+msgstr "could not prepare the installer: {exc}"
+
+#, python-brace-format
+msgid "falhou ({code})"
+msgstr "failed ({code})"
+
+msgid "Áudio XACT"
+msgstr "XACT audio"
+
+msgid "Fontes do Windows"
+msgstr "Windows fonts"
+
+msgid "Extraia o arquivo primeiro e arraste a pasta"
+msgstr "Extract the archive first and drag the folder"
+
+msgid "Nenhum .exe encontrado"
+msgstr "No .exe found"
+
+msgid "Escolha a pasta do jogo, não uma pasta geral como Downloads"
+msgstr "Pick the game's own folder, not a general one like Downloads"
+
+msgid "Instale o Visual C++ em Preferências da garrafa"
+msgstr "Install Visual C++ in Bottle preferences"
+
+msgid "Instale o DirectX 9 em Preferências da garrafa"
+msgstr "Install DirectX 9 in Bottle preferences"
+
+msgid "Instale o .NET em Preferências da garrafa"
+msgstr "Install .NET in Bottle preferences"
+
+msgid "Instale as dependências do jogo em Preferências da garrafa"
+msgstr "Install the game's dependencies in Bottle preferences"
+
+msgid "Registro de abertura"
+msgstr "Launch log"
+
+msgid "Registro do Unity"
+msgstr "Unity log"
+
+#, python-brace-format
+msgid "Falta a DLL {dll}"
+msgstr "Missing DLL {dll}"
+
+msgid "Falta o .NET"
+msgstr "Missing .NET"
+
+msgid "Placa de vídeo ou Vulkan não respondeu"
+msgstr "The graphics card or Vulkan did not respond"
+
+msgid "Desligue o DXVK nas Propriedades do jogo"
+msgstr "Turn off DXVK in the game's Properties"
+
+msgid "A instalação do repack deu erro de CRC"
+msgstr "The repack install failed with a CRC error"
+
+msgid "Instale de novo usando o runner do sistema (sys-wine)"
+msgstr "Install again using the system runner (sys-wine)"
+
+msgid "O Unity fechou com erro"
+msgstr "Unity closed with an error"
+
+msgid "Tente outro monitor, ou desligue o DXVK nas Propriedades do jogo"
+msgstr "Try another monitor, or turn off DXVK in the game's Properties"
+
+msgid "jan."
+msgstr "Jan"
+
+msgid "fev."
+msgstr "Feb"
+
+msgid "mar."
+msgstr "Mar"
+
+msgid "abr."
+msgstr "Apr"
+
+msgid "mai."
+msgstr "May"
+
+msgid "jun."
+msgstr "Jun"
+
+msgid "jul."
+msgstr "Jul"
+
+msgid "ago."
+msgstr "Aug"
+
+msgid "set."
+msgstr "Sep"
+
+msgid "out."
+msgstr "Oct"
+
+msgid "nov."
+msgstr "Nov"
+
+msgid "dez."
+msgstr "Dec"
+
+msgid "Nunca jogado"
+msgstr "Never played"
+
+msgid "menos de 1 min"
+msgstr "under 1 min"
+
+#, python-brace-format
+msgid "{minutes} min"
+msgstr "{minutes} min"
+
+#, python-brace-format
+msgid "{hours} h"
+msgstr "{hours} h"
+
+#, python-brace-format
+msgid "{hours} h {rest:02d} min"
+msgstr "{hours} h {rest:02d} min"
+
+msgid "hoje"
+msgstr "today"
+
+msgid "ontem"
+msgstr "yesterday"
+
+#, python-brace-format
+msgid "há {days} dias"
+msgstr "{days} days ago"
+
+#, python-brace-format
+msgid "em {day} de {month}"
+msgstr "on {month} {day}"
+
+#, python-brace-format
+msgid "{date} de {year}"
+msgstr "{date}, {year}"
+
+#, python-brace-format
+msgid "{n} B"
+msgstr "{n} B"
+
+#, python-brace-format
+msgid "{n} {unit}"
+msgstr "{n} {unit}"
+
+#, python-brace-format
+msgid "{n} GB"
+msgstr "{n} GB"
+
+msgid ","
+msgstr "."
+
+#, python-brace-format
+msgid "Linha inválida: {line}"
+msgstr "Invalid line: {line}"
+
+msgid "Instalando…"
+msgstr "Installing…"
+
+msgid "A instalação automática travou"
+msgstr "The automatic install got stuck"
+
+msgid "Copiando…"
+msgstr "Copying…"
+
+msgid "A instalação automática não funcionou"
+msgstr "The automatic install did not work"
+
+msgid "Esse executável está solto na pasta de jogos"
+msgstr "This executable sits loose in the games folder"
+
+#, python-brace-format
+msgid "Esse executável fica na pasta de outro jogo ({name})"
+msgstr "This executable is in another game's folder ({name})"
+
+#, python-brace-format
+msgid "A biblioteca estava corrompida e foi recriada (cópia em {name})."
+msgstr "The library was corrupted and has been recreated (copy in {name})."
+
+msgid "Tela do notebook"
+msgstr "Laptop screen"
+
+msgid "Monitor externo"
+msgstr "External monitor"
+
+#, python-brace-format
+msgid "{kind} ({connector})"
+msgstr "{kind} ({connector})"
+
+msgid "Garrafa ajustada para desempenho máximo."
+msgstr "Bottle tuned for maximum performance."
+
+msgid "Garrafa já estava no desempenho máximo."
+msgstr "Bottle was already at maximum performance."
+
+#, python-brace-format
+msgid "Não consegui ajustar a garrafa: {exc}"
+msgstr "Could not tune the bottle: {exc}"
+
+msgid "Jogo aberto"
+msgstr "Game open"
+
+msgid "A fila salva estava ilegível e foi ignorada."
+msgstr "The saved queue was unreadable and was ignored."
+
+msgid "Um item da fila estava danificado e foi ignorado."
+msgstr "A queue item was damaged and was ignored."
+
+#, python-brace-format
+msgid "{name} saiu da fila: a pasta não existe mais."
+msgstr "{name} left the queue: the folder no longer exists."
+
+msgid ""
+"Não achei a pasta de save deste jogo. Abra o jogo uma vez e salve, depois "
+"tente de novo."
+msgstr ""
+"Could not find this game's save folder. Open the game once and save, then "
+"try again."
+
+msgid "Não deu para importar tudo. O backup do anterior está guardado."
+msgstr "Could not import everything. The backup of the previous saves is kept."
+
+msgid "O backup ficou corrompido"
+msgstr "The backup came out corrupted"
+
+#, python-brace-format
+msgid "Arquivo de save inválido: {name}"
+msgstr "Invalid save file: {name}"
+
+msgid "Zip protegido por senha ou formato não suportado"
+msgstr "Password-protected zip or unsupported format"
+
+#, python-brace-format
+msgid "Este backup é de outro jogo: {name}"
+msgstr "This backup belongs to another game: {name}"
+
+msgid "Esse arquivo não cabe nas pastas de save deste jogo"
+msgstr "This file does not fit this game's save folders"
+
+msgid "Não consegui identificar o usuário do Wine da garrafa"
+msgstr "Could not identify the bottle's Wine user"
+
+msgid "Só dá para restaurar um backup guardado pelo Game Hub"
+msgstr "Only a backup kept by Game Hub can be restored"
+
+msgid "Não achei o arquivo escolhido."
+msgstr "Could not find the chosen file."
+
+msgid "A pasta deste jogo é de outro jogo também; ela não foi apagada."
+msgstr ""
+"This game's folder also belongs to another game, so it was not deleted."
+
+msgid "O desinstalador do jogo falhou; removendo a pasta mesmo assim."
+msgstr "The game's uninstaller failed; removing the folder anyway."
+
+msgid ""
+"O desinstalador do jogo não foi encontrado; removendo a pasta mesmo assim."
+msgstr "The game's uninstaller was not found; removing the folder anyway."
+
+msgid "O desinstalador do jogo ainda está rodando; a pasta não foi apagada."
+msgstr "The game's uninstaller is still running; the folder was not deleted."
+
+msgid "Não foi possível remover a pasta do jogo."
+msgstr "Could not remove the game's folder."
+
+msgid "Não foi possível remover os saves do jogo."
+msgstr "Could not remove the game's saves."
+
+msgid "Não foi possível remover o programa do Bottles."
+msgstr "Could not remove the program from Bottles."
+
+msgid "Não foi possível remover o atalho do jogo."
+msgstr "Could not remove the game's shortcut."
+
+msgid "Não foi possível remover a arte do jogo."
+msgstr "Could not remove the game's artwork."
+
+msgid "Não foi possível atualizar a biblioteca."
+msgstr "Could not update the library."
+
+msgid "Forçar abrir"
+msgstr "Force open"
+
+msgid ""
+"A biblioteca do Game Hub está corrompida. Abra o Game Hub para recriá-la."
+msgstr "The Game Hub library is corrupted. Open Game Hub to recreate it."
+
+msgid "Jogo não encontrado na biblioteca do Game Hub."
+msgstr "Game not found in the Game Hub library."
+
+#, python-brace-format
+msgid ""
+"{name} já está aberto. Se travou, use Forçar abrir: fecha tudo o que estiver "
+"rodando e abre só ele."
+msgstr ""
+"{name} is already open. If it is stuck, use Force open: it closes everything "
+"that is running and opens only it."
+
+msgid "Não foi possível fechar os jogos abertos."
+msgstr "Could not close the open games."
+
+#, python-brace-format
+msgid "Não foi possível abrir {name}."
+msgstr "Could not open {name}."
+
+#, python-brace-format
+msgid ""
+"{name} fechou logo depois de abrir. Abra o Game Hub para ver o diagnóstico."
+msgstr ""
+"{name} closed right after opening. Open Game Hub to see the diagnostics."
+
+msgid ""
+"Game Hub: faltam o PyGObject, o PyYAML, o GTK 4 ou a libadwaita. Rode ./"
+"install.sh para ver o comando de instalação da sua distro."
+msgstr ""
+"Game Hub: PyGObject, PyYAML, GTK 4 or libadwaita is missing. Run ./"
+"install.sh to see the install command for your distro."
+
+msgid "Este jogo não grava conquistas que o Game Hub consiga ler."
+msgstr "This game does not store achievements that Game Hub can read."
+
+msgid "Conquistas"
+msgstr "Achievements"
+
+msgid "Sem conquistas"
+msgstr "No achievements"
+
+#, python-brace-format
+msgid "{done} desbloqueada de {total}"
+msgid_plural "{done} desbloqueadas de {total}"
+msgstr[0] "{done} of {total} unlocked"
+msgstr[1] "{done} of {total} unlocked"
+
+#, python-brace-format
+msgid "{done} desbloqueada"
+msgid_plural "{done} desbloqueadas"
+msgstr[0] "{done} unlocked"
+msgstr[1] "{done} unlocked"
+
+#, python-brace-format
+msgid "Desbloqueada {when}"
+msgstr "Unlocked {when}"
+
+#, python-format, python-brace-format
+msgid "{percent}% dos jogadores"
+msgstr "{percent}% of players"
+
+msgid "Adicionar jogo"
+msgstr "Add game"
+
+msgid "Nome"
+msgstr "Name"
+
+msgid "Instalador detectado"
+msgstr "Installer detected"
+
+msgid "Jogo pronto para jogar"
+msgstr "Game ready to play"
+
+msgid "Cancelar"
+msgstr "Cancel"
+
+msgid "Instalar"
+msgstr "Install"
+
+msgid "Preferências da garrafa"
+msgstr "Bottle preferences"
+
+msgid "Wine"
+msgstr "Wine"
+
+msgid "Versão do Wine"
+msgstr "Wine version"
+
+msgid "Vale para todos os jogos da garrafa"
+msgstr "Applies to all games in the bottle"
+
+msgid "Dependências"
+msgstr "Dependencies"
+
+msgid ""
+"Componentes do Windows que alguns jogos precisam. Instalar não remove nada."
+msgstr ""
+"Windows components that some games need. Installing never removes anything."
+
+msgid "Saves"
+msgstr "Saves"
+
+msgid "Pasta de backup dos saves"
+msgstr "Saves backup folder"
+
+msgid "Escolher…"
+msgstr "Choose…"
+
+msgid "Limpar"
+msgstr "Clear"
+
+msgid "Capas"
+msgstr "Covers"
+
+msgid ""
+"Com uma chave, o Game Hub busca capas no SteamGridDB quando a Steam não tem."
+msgstr ""
+"With a key, Game Hub looks for covers on SteamGridDB when Steam has none."
+
+msgid "Chave do SteamGridDB (opcional)"
+msgstr "SteamGridDB key (optional)"
+
+msgid ""
+"Com uma chave da API Steam, as conquistas ganham nome, descrição e ícone "
+"certinhos."
+msgstr ""
+"With a Steam API key, achievements get their proper name, description and "
+"icon."
+
+msgid "Chave da API Steam (opcional)"
+msgstr "Steam API key (optional)"
+
+msgid "Atualizações"
+msgstr "Updates"
+
+msgid "Avisar quando houver versão nova"
+msgstr "Tell me when a new version is out"
+
+msgid "Olha o GitHub no máximo uma vez por dia"
+msgstr "Checks GitHub at most once a day"
+
+msgid "Abrir no Bottles"
+msgstr "Open in Bottles"
+
+msgid "Para mais opções da garrafa"
+msgstr "For more bottle options"
+
+msgid "Nenhuma. Os saves são copiados para lá ao fechar o jogo"
+msgstr "None. Saves are copied there when the game closes"
+
+msgid "Não foi possível listar as versões"
+msgstr "Could not list the versions"
+
+msgid "Trocar a versão do Wine?"
+msgstr "Switch the Wine version?"
+
+#, python-brace-format
+msgid ""
+"Todos os jogos da garrafa passam a usar {name}. Se algum não abrir, é só "
+"voltar para a versão anterior."
+msgstr ""
+"All games in the bottle will use {name}. If one does not open, just go back "
+"to the previous version."
+
+msgid "Trocar"
+msgstr "Switch"
+
+msgid "Trocando a versão do Wine… aguarde"
+msgstr "Switching the Wine version… please wait"
+
+#, python-brace-format
+msgid "Versão do Wine trocada para {name}"
+msgstr "Wine version switched to {name}"
+
+#, python-brace-format
+msgid "Não deu para trocar a versão do Wine: {err}"
+msgstr "Could not switch the Wine version: {err}"
+
+msgid "Instalando… pode levar alguns minutos"
+msgstr "Installing… this can take a few minutes"
+
+msgid "Instalada"
+msgstr "Installed"
+
+msgid "Instalando dependência… aguarde"
+msgstr "Installing dependency… please wait"
+
+#, python-brace-format
+msgid "{label} instalado"
+msgstr "{label} installed"
+
+#, python-brace-format
+msgid "Não deu para instalar {label}: {err}"
+msgstr "Could not install {label}: {err}"
+
+msgid "Não consegui abrir o Bottles"
+msgstr "Could not open Bottles"
+
+msgid "◀ Analógico"
+msgstr "◀ Analog"
+
+msgid "▲ Analógico"
+msgstr "▲ Analog"
+
+msgid "▼ Analógico"
+msgstr "▼ Analog"
+
+msgid "▶ Analógico"
+msgstr "▶ Analog"
+
+msgid "Testar controle"
+msgstr "Test controller"
+
+msgid "Aperte os botões do controle: eles acendem aqui."
+msgstr "Press the controller buttons: they light up here."
+
+msgid "Instale a libmanette para testar aqui"
+msgstr "Install libmanette to test here"
+
+msgid "Testar no Wine"
+msgstr "Test in Wine"
+
+msgid "Nenhum controle conectado"
+msgstr "No controller connected"
+
+msgid "Não consegui abrir o teste do Wine"
+msgstr "Could not open the Wine test"
+
+msgid "Diagnóstico"
+msgstr "Diagnostics"
+
+msgid ""
+"Não achei nada conhecido nos registros. Veja o texto abaixo ou copie e "
+"procure o erro."
+msgstr ""
+"Found nothing familiar in the logs. Read the text below, or copy it and "
+"search for the error."
+
+msgid "Registros"
+msgstr "Logs"
+
+msgid "Copiar log"
+msgstr "Copy log"
+
+msgid "Copiado"
+msgstr "Copied"
+
+msgid "Jogando… · Forçar abrir"
+msgstr "Playing… · Force open"
+
+msgid "Jogar"
+msgstr "Play"
+
+msgid "Continuar jogando"
+msgstr "Continue playing"
+
+msgid "Propriedades"
+msgstr "Properties"
+
+msgid "Desempenho"
+msgstr "Performance"
+
+msgid "Modo jogo"
+msgstr "Game mode"
+
+msgid "Prioriza o jogo no sistema"
+msgstr "Gives the game priority on the system"
+
+msgid "Placa de vídeo dedicada"
+msgstr "Dedicated graphics card"
+
+msgid "Usa a GPU mais potente, se houver"
+msgstr "Uses the most powerful GPU, if there is one"
+
+msgid "Melhora jogos que usam DirectX 9 a 11"
+msgstr "Improves games that use DirectX 9 to 11"
+
+msgid "Melhora jogos que usam DirectX 12"
+msgstr "Improves games that use DirectX 12"
+
+msgid "Aumenta a nitidez em resoluções menores"
+msgstr "Sharpens the image at lower resolutions"
+
+msgid "Tela"
+msgstr "Display"
+
+msgid "Mostrar FPS (MangoHud)"
+msgstr "Show FPS (MangoHud)"
+
+msgid "Exibe desempenho em tempo real sobre o jogo"
+msgstr "Shows live performance over the game"
+
+msgid "MangoHud não está instalado"
+msgstr "MangoHud is not installed"
+
+msgid "Baixa uma vez e vale para todos os jogos"
+msgstr "Downloads once and works for all games"
+
+msgid "Verificando…"
+msgstr "Checking…"
+
+msgid "Internet"
+msgstr "Internet"
+
+msgid "Jogar offline"
+msgstr "Play offline"
+
+msgid "Bloqueia o acesso do jogo à internet"
+msgstr "Blocks the game's internet access"
+
+msgid "Avançado"
+msgstr "Advanced"
+
+msgid "Argumentos"
+msgstr "Arguments"
+
+msgid "Variáveis de ambiente"
+msgstr "Environment variables"
+
+msgid "Uma por linha, no formato NOME=valor"
+msgstr "One per line, as NAME=value"
+
+msgid "Não foi possível verificar o MangoHud"
+msgstr "Could not check MangoHud"
+
+msgid "Não deu para instalar. Verifique a internet e tente de novo"
+msgstr "Could not install. Check your internet and try again"
+
+#, python-brace-format
+msgid "{name} já está aberto."
+msgstr "{name} is already open."
+
+#, python-brace-format
+msgid "Não foi possível iniciar o jogo: {error}"
+msgstr "Could not start the game: {error}"
+
+msgid "+ Adicionar"
+msgstr "+ Add"
+
+msgid "Aguarde a instalação terminar"
+msgstr "Wait for the install to finish"
+
+msgid "Favorito"
+msgstr "Favorite"
+
+msgid "Nenhuma"
+msgstr "None"
+
+msgid "Jogando"
+msgstr "Playing"
+
+msgid "Quero jogar"
+msgstr "Want to play"
+
+msgid "Terminado"
+msgstr "Finished"
+
+msgid "Categoria"
+msgstr "Category"
+
+msgid "Automático"
+msgstr "Automatic"
+
+msgid "Monitor"
+msgstr "Monitor"
+
+msgid "Exportar…"
+msgstr "Export…"
+
+msgid "Importar arquivo…"
+msgstr "Import file…"
+
+msgid "Importar pasta…"
+msgstr "Import folder…"
+
+msgid "Restaurar backup…"
+msgstr "Restore backup…"
+
+msgid "Trocar capa…"
+msgstr "Change cover…"
+
+msgid "Buscar capa de novo"
+msgstr "Look for the cover again"
+
+msgid "Desinstalar"
+msgstr "Uninstall"
+
+msgid "Na fila"
+msgstr "Queued"
+
+msgid "Falhou"
+msgstr "Failed"
+
+msgid "Remover"
+msgstr "Remove"
+
+#, python-brace-format
+msgid "Desinstalar {name}?"
+msgstr "Uninstall {name}?"
+
+msgid "Apagar também os saves"
+msgstr "Also delete the saves"
+
+msgid "Escolher pasta…"
+msgstr "Choose folder…"
+
+msgid "Escolher .exe…"
+msgstr "Choose .exe…"
+
+msgid "Jogados recentemente"
+msgstr "Recently played"
+
+msgid "Tempo de jogo"
+msgstr "Play time"
+
+msgid "Ordenar por"
+msgstr "Sort by"
+
+msgid "Sobre"
+msgstr "About"
+
+msgid "Modo sofá (F11)"
+msgstr "Couch mode (F11)"
+
+msgid "Buscar jogos"
+msgstr "Search games"
+
+msgid "Buscar (Ctrl+F)"
+msgstr "Search (Ctrl+F)"
+
+msgid "Todos"
+msgstr "All"
+
+msgid "Favoritos"
+msgstr "Favorites"
+
+msgid "Terminados"
+msgstr "Finished"
+
+msgid "Nenhum jogo ainda"
+msgstr "No games yet"
+
+msgid "Arraste um jogo aqui ou clique em +"
+msgstr "Drag a game here or click +"
+
+msgid "Nenhum jogo encontrado"
+msgstr "No games found"
+
+msgid "Tente outra busca ou outra lista"
+msgstr "Try another search or another list"
+
+msgid "Não foi possível ler a biblioteca."
+msgstr "Could not read the library."
+
+msgid "Aguarde a operação atual terminar"
+msgstr "Wait for the current operation to finish"
+
+msgid "o jogo"
+msgstr "the game"
+
+#, python-brace-format
+msgid "Feche {name} antes de {action}"
+msgstr "Close {name} before {action}"
+
+msgid "Escolher pasta(s) do jogo"
+msgstr "Choose game folder(s)"
+
+msgid "Executáveis (.exe)"
+msgstr "Executables (.exe)"
+
+msgid "Escolher executável(is)"
+msgstr "Choose executable(s)"
+
+msgid "Esse jogo já está na fila"
+msgstr "That game is already in the queue"
+
+msgid "Fechar o Game Hub?"
+msgstr "Close Game Hub?"
+
+msgid ""
+"A fila continua na próxima vez que você abrir o Game Hub. A instalação em "
+"andamento será cancelada."
+msgstr ""
+"The queue will continue next time you open Game Hub. The install in progress "
+"will be cancelled."
+
+msgid "Continuar aberto"
+msgstr "Keep open"
+
+msgid "Fechar mesmo assim"
+msgstr "Close anyway"
+
+msgid "Pode faltar espaço"
+msgstr "There may not be enough space"
+
+#, python-brace-format
+msgid "Precisa de ~{need}, livre {free}."
+msgstr "Needs ~{need}, {free} free."
+
+msgid "Instalar mesmo assim"
+msgstr "Install anyway"
+
+#, python-brace-format
+msgid "{name} entrou na fila"
+msgstr "{name} was added to the queue"
+
+msgid "instalar (a fila continua sozinha depois)"
+msgstr "installing (the queue picks up again by itself)"
+
+#, python-brace-format
+msgid "Continuando a fila: {n} jogo"
+msgid_plural "Continuando a fila: {n} jogos"
+msgstr[0] "Resuming the queue: {n} game"
+msgstr[1] "Resuming the queue: {n} games"
+
+#, python-brace-format
+msgid "{name} saiu da fila"
+msgstr "{name} left the queue"
+
+#, python-brace-format
+msgid "Cancelar a instalação de {name}?"
+msgstr "Cancel the install of {name}?"
+
+msgid ""
+"O que já foi copiado será apagado. Seus arquivos originais ficam como estão."
+msgstr ""
+"What was already copied will be deleted. Your original files stay as they "
+"are."
+
+msgid "Continuar instalando"
+msgstr "Keep installing"
+
+msgid "Cancelar instalação"
+msgstr "Cancel install"
+
+msgid "A instalação já terminou"
+msgstr "The install has already finished"
+
+msgid "Cancelando…"
+msgstr "Cancelling…"
+
+#, python-brace-format
+msgid "Instalação de {name} cancelada"
+msgstr "Install of {name} cancelled"
+
+msgid "Instalando… aguarde"
+msgstr "Installing… please wait"
+
+#, python-brace-format
+msgid "{name} instalado"
+msgstr "{name} installed"
+
+msgid "Não foi possível copiar o jogo."
+msgstr "Could not copy the game."
+
+#, python-brace-format
+msgid "A instalação falhou: {error}"
+msgstr "The install failed: {error}"
+
+msgid "Você pode abrir o instalador normal e seguir as telas."
+msgstr "You can open the regular installer and follow its screens."
+
+msgid "Abrir instalador"
+msgstr "Open installer"
+
+msgid "instalar"
+msgstr "installing"
+
+msgid "Qual é o executável do jogo?"
+msgstr "Which one is the game's executable?"
+
+msgid "Não achei capa"
+msgstr "No cover found"
+
+msgid "Buscando capa…"
+msgstr "Looking for a cover…"
+
+msgid "Imagens"
+msgstr "Images"
+
+msgid "Escolher capa"
+msgstr "Choose cover"
+
+#, python-brace-format
+msgid "Não foi possível trocar a capa: {error}"
+msgstr "Could not change the cover: {error}"
+
+msgid "desinstalar"
+msgstr "uninstalling"
+
+msgid "Desinstalando… aguarde"
+msgstr "Uninstalling… please wait"
+
+#, python-brace-format
+msgid "Falha ao desinstalar: {error}"
+msgstr "Uninstall failed: {error}"
+
+msgid "monitor automático"
+msgstr "automatic monitor"
+
+#, python-brace-format
+msgid "{name} vai abrir em: {monitor}"
+msgstr "{name} will open on: {monitor}"
+
+msgid "Feche os jogos e espere as tarefas terminarem para mexer na garrafa"
+msgstr ""
+"Close the games and wait for tasks to finish before touching the bottle"
+
+msgid "Não deu para guardar a chave do SteamGridDB"
+msgstr "Could not save the SteamGridDB key"
+
+msgid "Não deu para guardar a chave da Steam"
+msgstr "Could not save the Steam key"
+
+msgid "Não deu para guardar a pasta de backup"
+msgstr "Could not save the backup folder"
+
+msgid "Não deu certo"
+msgstr "That did not work"
+
+msgid "Não deu certo. Seus saves não foram apagados."
+msgstr "That did not work. Your saves were not deleted."
+
+msgid "Nenhum save encontrado"
+msgstr "No saves found"
+
+msgid "Exportar saves"
+msgstr "Export saves"
+
+#, python-brace-format
+msgid "Saves exportados ({n} arquivo)"
+msgid_plural "Saves exportados ({n} arquivos)"
+msgstr[0] "Saves exported ({n} file)"
+msgstr[1] "Saves exported ({n} files)"
+
+msgid "Aguarde a importação terminar"
+msgstr "Wait for the import to finish"
+
+msgid "Feche o jogo antes de importar"
+msgstr "Close the game before importing"
+
+msgid "Saves importados. Backup do anterior guardado."
+msgstr "Saves imported. The previous ones were backed up."
+
+msgid "Backup restaurado. O estado anterior ficou guardado."
+msgstr "Backup restored. The previous state was kept."
+
+msgid "Importar pasta de saves"
+msgstr "Import saves folder"
+
+msgid "Importar saves"
+msgstr "Import saves"
+
+msgid "Ainda não há backup deste jogo"
+msgstr "There is no backup of this game yet"
+
+msgid "Restaurar backup"
+msgstr "Restore backup"
+
+msgid ""
+"Escolha o backup. Os saves voltam exatamente ao estado dele. Antes disso, o "
+"estado atual também é guardado em backup."
+msgstr ""
+"Pick a backup. The saves go back exactly to its state. Before that, the "
+"current state is backed up too."
+
+msgid "Restaurar"
+msgstr "Restore"
+
+msgid "Feche o jogo para mudar as propriedades"
+msgstr "Close the game to change its properties"
+
+msgid "Variáveis de ambiente inválidas; mantive as anteriores."
+msgstr "Invalid environment variables; kept the previous ones."
+
+msgid "Não deu para aplicar as propriedades no Bottles"
+msgstr "Could not apply the properties in Bottles"
+
+#, python-brace-format
+msgid "Falta preparar o Bottles e a garrafa \"{bottle}\""
+msgstr "Bottles and the \"{bottle}\" bottle still need to be set up"
+
+msgid "Preparar"
+msgstr "Set up"
+
+msgid "Preparando o Bottles… aguarde"
+msgstr "Setting up Bottles… please wait"
+
+msgid "erro desconhecido"
+msgstr "unknown error"
+
+msgid "Tudo pronto! Arraste um jogo para cá para instalar."
+msgstr "All set. Drag a game here to install it."
+
+#, python-brace-format
+msgid "Não deu para preparar: {detail}"
+msgstr "Could not set up: {detail}"
+
+#, python-brace-format
+msgid "{name} fechou logo depois de abrir"
+msgstr "{name} closed right after opening"
+
+msgid "Ver diagnóstico"
+msgstr "See diagnostics"
+
+#, python-brace-format
+msgid "{name} já está aberto (ou travou)"
+msgstr "{name} is already open (or stuck)"
+
+msgid "Aguarde a operação atual terminar para jogar"
+msgstr "Wait for the current operation to finish before playing"
+
+msgid "Fechando os jogos abertos…"
+msgstr "Closing the open games…"
+
+msgid "Não foi possível salvar a ordem escolhida"
+msgstr "Could not save the chosen order"
+
+msgid "Será aplicado quando terminar"
+msgstr "Will be applied when it finishes"
+
+#, python-brace-format
+msgid "{games} · {size} no total"
+msgstr "{games} · {size} total"
+
+#, python-brace-format
+msgid "{n} jogo"
+msgid_plural "{n} jogos"
+msgstr[0] "{n} game"
+msgstr[1] "{n} games"
+
+msgid "Carregando…"
+msgstr "Loading…"
+
+#, python-brace-format
+msgid "Falha ao importar jogos: {error}"
+msgstr "Could not import games: {error}"
+
+#, python-brace-format
+msgid "Game Hub {version} disponível"
+msgstr "Game Hub {version} is available"
+
+msgid "Baixar"
+msgstr "Download"
+
+msgid "Não deu para guardar essa opção"
+msgstr "Could not save this option"
+
+msgid "Garrafa ajustada para desempenho máximo"
+msgstr "Bottle tuned for maximum performance"

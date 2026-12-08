@@ -14,6 +14,7 @@ from gamehub.core.bottles import Bottles
 from gamehub.core.library import Library
 from gamehub.core.running import force_stop, game_process_running
 from gamehub.core.session import play as _play
+from gamehub.i18n import _
 
 
 def _notify(message: str) -> None:
@@ -25,11 +26,11 @@ def _notify(message: str) -> None:
 
 
 def _ask_force(message: str) -> bool:
-    """Notification with a "Forçar abrir" button; True if the user clicks it."""
+    """Notification with a "force open" button; True if the user clicks it."""
     try:
         out = subprocess.run(
             ["notify-send", "--app-name=Game Hub", "--wait", "--expire-time=15000",
-             "--action=force=Forçar abrir", "--", "Game Hub", message],
+             "--action=force=" + _("Forçar abrir"), "--", "Game Hub", message],
             capture_output=True, text=True, check=False, timeout=60).stdout
     except (OSError, subprocess.SubprocessError):
         return False
@@ -50,28 +51,28 @@ def main(argv: list[str], *, cfg: Config | None = None,
     try:
         lib.load()
     except (ValueError, TypeError, AttributeError):
-        notify("A biblioteca do Game Hub está corrompida. Abra o Game Hub para recriá-la.")
+        notify(_("A biblioteca do Game Hub está corrompida. Abra o Game Hub para recriá-la."))
         return 1
     game = lib.get(argv[0])
     if game is None:
-        notify("Jogo não encontrado na biblioteca do Game Hub.")
+        notify(_("Jogo não encontrado na biblioteca do Game Hub."))
         return 1
     if is_running(game.exe_path, cfg):
         # offer "Forçar abrir": a hung copy shows no window at all
-        if not ask_force(f"{game.name} já está aberto. Se travou, use Forçar abrir: "
-                         "fecha tudo o que estiver rodando e abre só ele."):
+        if not ask_force(_("{name} já está aberto. Se travou, use Forçar abrir: "
+                          "fecha tudo o que estiver rodando e abre só ele.").format(name=game.name)):
             return 0
         if not force(Bottles(cfg)):
-            notify("Não foi possível fechar os jogos abertos.")
+            notify(_("Não foi possível fechar os jogos abertos."))
             return 1
     try:
         result = play(game, cfg=cfg, bottles=Bottles(cfg))
     except Exception:
-        notify(f"Não foi possível abrir {game.name}.")
+        notify(_("Não foi possível abrir {name}.").format(name=game.name))
         return 1
     if result.quick_exit:
-        notify(f"{game.name} fechou logo depois de abrir. "
-               "Abra o Game Hub para ver o diagnóstico.")
+        notify(_("{name} fechou logo depois de abrir. "
+                 "Abra o Game Hub para ver o diagnóstico.").format(name=game.name))
     return 0
 
 

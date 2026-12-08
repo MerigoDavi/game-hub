@@ -7,6 +7,7 @@ from gi.repository import GLib
 
 from gamehub.core.running import force_stop, game_process_running
 from gamehub.core.session import SessionResult, play as _play
+from gamehub.i18n import _
 
 
 class GameRunner:
@@ -27,7 +28,7 @@ class GameRunner:
         self.running: set[str] = set()
         self.forcing = False
         self.on_already_open = on_already_open or (
-            lambda game: on_error(f"{game.name} já está aberto."))
+            lambda game: on_error(_("{name} já está aberto.").format(name=game.name)))
         self._gen: dict[str, int] = {}  # launch generation per game, to ignore stale finishes
 
     def is_running(self, game_id: str) -> bool:
@@ -68,7 +69,7 @@ class GameRunner:
         if ok:
             self.play(game)
         else:
-            self.on_error("Não foi possível fechar os jogos abertos.")
+            self.on_error(_("Não foi possível fechar os jogos abertos."))
         self.on_change()
         return False
 
@@ -83,7 +84,7 @@ class GameRunner:
     def _default_finished(self, game_id: str, result: SessionResult | None,
                           error: str | None) -> None:
         if error:
-            self.on_error(f"Não foi possível iniciar o jogo: {error}")
+            self.on_error(_("Não foi possível iniciar o jogo: {error}").format(error=error))
 
     def _finished(self, game_id: str, result: SessionResult | None, error: str | None,
                   gen: int = 0) -> bool:

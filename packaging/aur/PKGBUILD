@@ -10,7 +10,7 @@ depends=('python>=3.10' 'python-gobject' 'python-yaml' 'gtk4' 'libadwaita>=1.5' 
 optdepends=('libnotify: avisos fora do hub (Forçar abrir)'
             'xorg-xrandr: escolha de monitor por jogo'
             'libmanette: modo sofá e teste de controle')
-makedepends=('make')
+makedepends=('make' 'gettext')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')  # update-aur.sh <version> fills the real hash
 

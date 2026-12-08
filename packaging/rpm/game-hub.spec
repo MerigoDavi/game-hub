@@ -7,6 +7,7 @@ URL:            https://github.com/MerigoDavi/game-hub
 Source0:        game-hub-%{version}.tar.gz
 BuildArch:      noarch
 BuildRequires:  make
+BuildRequires:  gettext
 
 # Rich dependencies so the same noarch .rpm installs on Fedora and openSUSE.
 Requires:       python3 >= 3.10

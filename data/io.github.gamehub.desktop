@@ -2,6 +2,7 @@
 Type=Application
 Name=Game Hub
 Comment=Instale e jogue seus jogos de Windows
+Comment[en]=Install and play your Windows games
 Exec=python3 -m gamehub
 Path=@REPO_DIR@
 Icon=io.github.gamehub

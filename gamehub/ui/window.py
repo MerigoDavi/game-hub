@@ -16,6 +16,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 from gamehub.core.saves import SaveImportError
+from gamehub.i18n import _, ngettext
 from gamehub.core import achievements, desktop, diagnose, filtering, fmt, perf, saves, steamschema
 from gamehub.core.art import fetch_art, is_custom_cover, remove_custom_cover, set_custom_cover
 from gamehub.core import disk, updates
@@ -92,9 +93,9 @@ class MainWindow(Adw.ApplicationWindow):
         view = Adw.ToolbarView()
         header = Adw.HeaderBar()
         add_menu = Gio.Menu()
-        add_menu.append("Escolher pasta…", "win.add-folder")
-        add_menu.append("Escolher .exe…", "win.add-exe")
-        self.add_button = Gtk.MenuButton(icon_name="list-add-symbolic", tooltip_text="Adicionar jogo",
+        add_menu.append(_("Escolher pasta…"), "win.add-folder")
+        add_menu.append(_("Escolher .exe…"), "win.add-exe")
+        self.add_button = Gtk.MenuButton(icon_name="list-add-symbolic", tooltip_text=_("Adicionar jogo"),
                                          menu_model=add_menu)
         header.pack_start(self.add_button)
         self.title_widget = Adw.WindowTitle(title="Game Hub", subtitle="")
@@ -108,17 +109,17 @@ class MainWindow(Adw.ApplicationWindow):
         sort_action.connect("change-state", self._on_sort)
         self.add_action(sort_action)
         sort_menu = Gio.Menu()
-        for label, value in (("Jogados recentemente", "recent"), ("Nome", "name"),
-                             ("Tempo de jogo", "playtime")):
+        for label, value in ((_("Jogados recentemente"), "recent"), (_("Nome"), "name"),
+                             (_("Tempo de jogo"), "playtime")):
             sort_menu.append(label, f"win.sort('{value}')")
         menu = Gio.Menu()
-        menu.append_section("Ordenar por", sort_menu)
-        menu.append("Testar controle", "win.test-controller")
-        menu.append("Preferências da garrafa", "app.bottle-prefs")
-        menu.append("Sobre", "app.about")
+        menu.append_section(_("Ordenar por"), sort_menu)
+        menu.append(_("Testar controle"), "win.test-controller")
+        menu.append(_("Preferências da garrafa"), "app.bottle-prefs")
+        menu.append(_("Sobre"), "app.about")
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu))
         couch_btn = Gtk.Button(icon_name="view-fullscreen-symbolic",
-                               tooltip_text="Modo sofá (F11)")
+                               tooltip_text=_("Modo sofá (F11)"))
         couch_btn.connect("clicked", lambda *_: self.couch.toggle())
         header.pack_end(couch_btn)
         test_pad = Gio.SimpleAction.new("test-controller", None)
@@ -126,7 +127,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.add_action(test_pad)
         view.add_top_bar(header)
         self.view = "todos"
-        self.search_entry = Gtk.SearchEntry(placeholder_text="Buscar jogos", hexpand=True)
+        self.search_entry = Gtk.SearchEntry(placeholder_text=_("Buscar jogos"), hexpand=True)
         self.search_entry.connect("search-changed", lambda *_: self.refresh())
         self.search_bar = Gtk.SearchBar(child=self.search_entry, show_close_button=False)
         self.search_bar.connect_entry(self.search_entry)
@@ -135,7 +136,7 @@ class MainWindow(Adw.ApplicationWindow):
         keys.connect("key-pressed", self._on_type_to_search)
         self.add_controller(keys)
         search_btn = Gtk.ToggleButton(icon_name="system-search-symbolic",
-                                      tooltip_text="Buscar (Ctrl+F)")
+                                      tooltip_text=_("Buscar (Ctrl+F)"))
         search_btn.bind_property("active", self.search_bar, "search-mode-enabled",
                                  GObject.BindingFlags.BIDIRECTIONAL)
         header.pack_end(search_btn)
@@ -156,9 +157,9 @@ class MainWindow(Adw.ApplicationWindow):
         views = Gtk.Box(spacing=0, halign=Gtk.Align.CENTER, margin_top=6, margin_bottom=6)
         views.add_css_class("linked")
         first = None
-        for value, label in (("todos", "Todos"), ("favoritos", "Favoritos"),
-                             ("jogando", "Jogando"), ("quero-jogar", "Quero jogar"),
-                             ("terminados", "Terminados")):
+        for value, label in (("todos", _("Todos")), ("favoritos", _("Favoritos")),
+                             ("jogando", _("Jogando")), ("quero-jogar", _("Quero jogar")),
+                             ("terminados", _("Terminados"))):
             btn = Gtk.ToggleButton(label=label, active=value == "todos")
             if first is None:
                 first = btn
@@ -199,14 +200,14 @@ class MainWindow(Adw.ApplicationWindow):
         main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         main.append(self.hero)
         main.append(self.shelf)
-        empty = Adw.StatusPage(title="Nenhum jogo ainda",
-                               description="Arraste um jogo aqui ou clique em +",
+        empty = Adw.StatusPage(title=_("Nenhum jogo ainda"),
+                               description=_("Arraste um jogo aqui ou clique em +"),
                                icon_name="input-gaming-symbolic")
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
         self.stack.add_named(main, "main")
         self.stack.add_named(empty, "empty")
-        self.stack.add_named(Adw.StatusPage(title="Nenhum jogo encontrado",
-                                            description="Tente outra busca ou outra lista",
+        self.stack.add_named(Adw.StatusPage(title=_("Nenhum jogo encontrado"),
+                                            description=_("Tente outra busca ou outra lista"),
                                             icon_name="system-search-symbolic"), "nofound")
         self.toasts.set_child(self.stack)
         self.drop_hint = Gtk.Box(can_target=False, can_focus=False)
@@ -241,7 +242,7 @@ class MainWindow(Adw.ApplicationWindow):
         try:
             self.lib.load()
         except Exception:
-            self.toast("Não foi possível ler a biblioteca.")
+            self.toast(_("Não foi possível ler a biblioteca."))
         finally:
             self._flush()
 
@@ -257,7 +258,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _refuse_if_busy(self) -> bool:
         if self._busy:
-            self.toast("Aguarde a operação atual terminar")
+            self.toast(_("Aguarde a operação atual terminar"))
         return self._busy
 
     def _refuse_if_game_running(self, action: str) -> bool:
@@ -265,14 +266,14 @@ class MainWindow(Adw.ApplicationWindow):
         name = None
         if self.runner.running:
             g = self.lib.get(next(iter(self.runner.running)))
-            name = g.name if g else "o jogo"
+            name = g.name if g else _("o jogo")
         else:
             exe = windows_program_running()
             if exe:
                 name = next((g.name for g in self.lib.games()
                              if Path(g.exe_path).name.casefold() == exe.casefold()), exe)
         if name:
-            self.toast(f"Feche {name} antes de {action}")
+            self.toast(_("Feche {name} antes de {action}").format(name=name, action=action))
         return name is not None
 
     def _write_desktop(self, game: Game) -> None:
@@ -306,17 +307,17 @@ class MainWindow(Adw.ApplicationWindow):
         return False
 
     def pick_folder(self) -> None:
-        dlg = Gtk.FileDialog(title="Escolher pasta(s) do jogo")
+        dlg = Gtk.FileDialog(title=_("Escolher pasta(s) do jogo"))
         dlg.select_multiple_folders(
             self, None, lambda d, r: self._picked(d.select_multiple_folders_finish, r))
 
     def pick_exe(self) -> None:
-        flt = Gtk.FileFilter(name="Executáveis (.exe)")
+        flt = Gtk.FileFilter(name=_("Executáveis (.exe)"))
         flt.add_pattern("*.exe")
         flt.add_pattern("*.EXE")
         filters = Gio.ListStore.new(Gtk.FileFilter)
         filters.append(flt)
-        dlg = Gtk.FileDialog(title="Escolher executável(is)", filters=filters, default_filter=flt)
+        dlg = Gtk.FileDialog(title=_("Escolher executável(is)"), filters=filters, default_filter=flt)
         dlg.open_multiple(self, None, lambda d, r: self._picked(d.open_multiple_finish, r))
 
     def _picked(self, finish, result) -> None:
@@ -333,7 +334,7 @@ class MainWindow(Adw.ApplicationWindow):
             self._pending_paths.append(path)
             return False
         if self.queue.has_source(path) or any(path in k for k in self._sizing):
-            self.toast("Esse jogo já está na fila")
+            self.toast(_("Esse jogo já está na fila"))
             return self._next_pending()
         try:
             src = classify(path)
@@ -362,16 +363,16 @@ class MainWindow(Adw.ApplicationWindow):
             self.handle_path(self._pending_paths.pop(0))
         return False
 
-    def _on_close_request(self, *_) -> bool:
+    def _on_close_request(self, *_args) -> bool:
         """Confirm before closing with work pending (the queue itself is saved)."""
         if self._closing_ok or not (len(self.queue) or self._busy or self._sizing):
             return False
         dlg = Adw.AlertDialog(
-            heading="Fechar o Game Hub?",
-            body="A fila continua na próxima vez que você abrir o Game Hub. "
-                 "A instalação em andamento será cancelada.")
-        dlg.add_response("cancel", "Continuar aberto")
-        dlg.add_response("close", "Fechar mesmo assim")
+            heading=_("Fechar o Game Hub?"),
+            body=_("A fila continua na próxima vez que você abrir o Game Hub. "
+                   "A instalação em andamento será cancelada."))
+        dlg.add_response("cancel", _("Continuar aberto"))
+        dlg.add_response("close", _("Fechar mesmo assim"))
         dlg.set_response_appearance("close", Adw.ResponseAppearance.DESTRUCTIVE)
         dlg.set_close_response("cancel")
 
@@ -410,10 +411,10 @@ class MainWindow(Adw.ApplicationWindow):
             self._enqueue(src, name, fetch)
             return False
         dlg = Adw.AlertDialog(
-            heading="Pode faltar espaço",
-            body=f"Precisa de ~{fmt.size(need)}, livre {fmt.size(free)}.")
-        dlg.add_response("cancel", "Cancelar")
-        dlg.add_response("go", "Instalar mesmo assim")
+            heading=_("Pode faltar espaço"),
+            body=_("Precisa de ~{need}, livre {free}.").format(need=fmt.size(need), free=fmt.size(free)))
+        dlg.add_response("cancel", _("Cancelar"))
+        dlg.add_response("go", _("Instalar mesmo assim"))
         dlg.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE)
         dlg.set_close_response("cancel")
 
@@ -431,7 +432,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.queue.add(src, name, fetch)
         self._save_queue()
         if self._busy or len(self.queue) > 1:
-            self.toast(f"{name} entrou na fila")
+            self.toast(_("{name} entrou na fila").format(name=name))
         self.refresh()
         self._kick_queue()
 
@@ -439,7 +440,7 @@ class MainWindow(Adw.ApplicationWindow):
         """Start the next queued install when nothing else is running."""
         if self._busy or not len(self.queue) or self._queue_wait:
             return False
-        if self._refuse_if_game_running("instalar (a fila continua sozinha depois)"):
+        if self._refuse_if_game_running(_("instalar (a fila continua sozinha depois)")):
             self._queue_wait = True
 
             def retry() -> bool:
@@ -465,7 +466,7 @@ class MainWindow(Adw.ApplicationWindow):
         msgs, self._restore_msgs = self._restore_msgs, []
         n = len(self.queue)
         if n:
-            self.toast("Continuando a fila: 1 jogo" if n == 1 else f"Continuando a fila: {n} jogos")
+            self.toast(ngettext("Continuando a fila: {n} jogo", "Continuando a fila: {n} jogos", n).format(n=n))
         for msg in msgs:
             self.toast(msg)
         self._save_queue()
@@ -502,7 +503,7 @@ class MainWindow(Adw.ApplicationWindow):
         if item is not None:
             self._save_queue()
             self._discard_art(item.payload)
-            self.toast(f"{item.name} saiu da fila")
+            self.toast(_("{name} saiu da fila").format(name=item.name))
             self.refresh()
 
     def _confirm_cancel_install(self, gid: str) -> None:
@@ -511,10 +512,10 @@ class MainWindow(Adw.ApplicationWindow):
         if cancel is None or game is None:
             return
         dlg = Adw.AlertDialog(
-            heading=f"Cancelar a instalação de {game.name}?",
-            body="O que já foi copiado será apagado. Seus arquivos originais ficam como estão.")
-        dlg.add_response("keep", "Continuar instalando")
-        dlg.add_response("cancel", "Cancelar instalação")
+            heading=_("Cancelar a instalação de {name}?").format(name=game.name),
+            body=_("O que já foi copiado será apagado. Seus arquivos originais ficam como estão."))
+        dlg.add_response("keep", _("Continuar instalando"))
+        dlg.add_response("cancel", _("Cancelar instalação"))
         dlg.set_response_appearance("cancel", Adw.ResponseAppearance.DESTRUCTIVE)
         dlg.set_close_response("keep")
 
@@ -522,10 +523,10 @@ class MainWindow(Adw.ApplicationWindow):
             if resp != "cancel":
                 return
             if self._cancels.get(gid) is not cancel:
-                self.toast("A instalação já terminou")
+                self.toast(_("A instalação já terminou"))
             else:
                 cancel.set()
-                self.shelf.set_progress(gid, "Cancelando…")
+                self.shelf.set_progress(gid, _("Cancelando…"))
         dlg.connect("response", on_response)
         dlg.present(self)
 
@@ -533,7 +534,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._cancels.pop(plan.game_id, None)
         self._reload_and_flush()
         self._discard_art(fetch)
-        self.toast(f"Instalação de {plan.name} cancelada")
+        self.toast(_("Instalação de {name} cancelada").format(name=plan.name))
         return False
 
     def _discard_art(self, fetch: ArtFetch) -> None:
@@ -550,7 +551,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _run_install(self, plan, fetch: ArtFetch, interactive: bool) -> None:
         self._busy = True
-        self._busy_label = "Instalando… aguarde"
+        self._busy_label = _("Instalando… aguarde")
         if self.lib.get(plan.game_id) is None or interactive:
             self.lib.add(Game(id=plan.game_id, name=plan.name, bottle=self.cfg.bottle,
                               program_name=plan.name, exe_path="",
@@ -591,7 +592,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _install_ok(self, plan, fetch, game) -> None:
         self._reload_and_flush()
         self._apply_fetched(plan.game_id, fetch)
-        self.toast(f"{game.name} instalado")
+        self.toast(_("{name} instalado").format(name=game.name))
 
     def _install_error(self, plan, fetch, exc, staged, interactive) -> bool:
         self._cancels.pop(plan.game_id, None)
@@ -602,9 +603,9 @@ class MainWindow(Adw.ApplicationWindow):
         self._reload_and_flush()
         self._discard_art(fetch)
         if plan.source.kind == "portable":
-            self.toast("Não foi possível copiar o jogo.")
+            self.toast(_("Não foi possível copiar o jogo."))
         else:
-            self.toast(f"A instalação falhou: {exc}")
+            self.toast(_("A instalação falhou: {error}").format(error=exc))
         return False
 
     def _fail_quietly(self, fetch) -> None:
@@ -612,16 +613,16 @@ class MainWindow(Adw.ApplicationWindow):
         self._discard_art(fetch)
 
     def _ask_interactive(self, plan, fetch, staged: str | None) -> None:
-        dlg = Adw.AlertDialog(heading="A instalação automática não funcionou",
-                              body="Você pode abrir o instalador normal e seguir as telas.")
-        dlg.add_response("cancel", "Cancelar")
-        dlg.add_response("open", "Abrir instalador")
+        dlg = Adw.AlertDialog(heading=_("A instalação automática não funcionou"),
+                              body=_("Você pode abrir o instalador normal e seguir as telas."))
+        dlg.add_response("cancel", _("Cancelar"))
+        dlg.add_response("open", _("Abrir instalador"))
         dlg.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED)
         dlg.set_default_response("open")
         dlg.set_close_response("cancel")
 
         def on_response(_d, resp) -> None:
-            if resp != "open" or self._refuse_if_game_running("instalar"):
+            if resp != "open" or self._refuse_if_game_running(_("instalar")):
                 self._fail_quietly(fetch)
                 return
             # reuse (and keep tracking) the staged copy; finishing deletes it
@@ -639,8 +640,8 @@ class MainWindow(Adw.ApplicationWindow):
         names = [p.name for p in candidates]
         labels = [p.name if names.count(p.name) == 1 else str(p.relative_to(plan.target_dir))
                   if p.is_relative_to(plan.target_dir) else str(p) for p in candidates]
-        dlg = Adw.AlertDialog(heading="Qual é o executável do jogo?")
-        dlg.add_response("cancel", "Cancelar")
+        dlg = Adw.AlertDialog(heading=_("Qual é o executável do jogo?"))
+        dlg.add_response("cancel", _("Cancelar"))
         for i, label in enumerate(labels):
             dlg.add_response(f"c{i}", label)
         dlg.set_close_response("cancel")
@@ -720,7 +721,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _refetch_done(self, gid, appid, art) -> bool:
         self._refetching.discard(gid)
         if art is None or not art.cover:
-            self.toast("Não achei capa")
+            self.toast(_("Não achei capa"))
         else:
             self._apply_art(gid, appid, art, True)
         return False
@@ -733,7 +734,7 @@ class MainWindow(Adw.ApplicationWindow):
             return
         self._refetching.add(gid)
         name, key = game.name, self.cfg.steamgriddb_key
-        self.toast("Buscando capa…")
+        self.toast(_("Buscando capa…"))
 
         def work() -> None:
             try:
@@ -746,12 +747,12 @@ class MainWindow(Adw.ApplicationWindow):
     def change_cover(self, gid: str) -> None:
         if self._refuse_if_busy():
             return
-        flt = Gtk.FileFilter(name="Imagens")
+        flt = Gtk.FileFilter(name=_("Imagens"))
         for ext in IMAGE_EXTS:
             flt.add_suffix(ext)
         filters = Gio.ListStore.new(Gtk.FileFilter)
         filters.append(flt)
-        dlg = Gtk.FileDialog(title="Escolher capa", filters=filters, default_filter=flt)
+        dlg = Gtk.FileDialog(title=_("Escolher capa"), filters=filters, default_filter=flt)
 
         def done(d, res) -> None:
             try:
@@ -772,7 +773,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast(str(exc))
             return
         except OSError as exc:
-            self.toast(f"Não foi possível trocar a capa: {exc}")
+            self.toast(_("Não foi possível trocar a capa: {error}").format(error=exc))
             return
         game.art.cover = str(dest.resolve())
         self._mutate(lambda: (self.lib.update(game), self._write_desktop(game)))
@@ -782,15 +783,15 @@ class MainWindow(Adw.ApplicationWindow):
         game = self.lib.get(gid)
         if game is None or self._refuse_if_busy():
             return
-        if self._refuse_if_game_running("desinstalar"):
+        if self._refuse_if_game_running(_("desinstalar")):
             return
         UninstallDialog(game, lambda delete_saves: self._do_uninstall(gid, delete_saves)).present(self)
 
     def _do_uninstall(self, gid: str, delete_saves: bool) -> None:
-        if self._refuse_if_busy() or self._refuse_if_game_running("desinstalar"):
+        if self._refuse_if_busy() or self._refuse_if_game_running(_("desinstalar")):
             return
         self._busy = True
-        self._busy_label = "Desinstalando… aguarde"
+        self._busy_label = _("Desinstalando… aguarde")
         self.shelf.fade_out(gid, lambda: self._uninstall_start(gid, delete_saves))
 
     def _uninstall_start(self, gid: str, delete_saves: bool) -> None:
@@ -807,7 +808,7 @@ class MainWindow(Adw.ApplicationWindow):
                     warnings = uninstall(game, cfg=self.cfg, lib=private, bottles=self.bottles,
                                          delete_saves=delete_saves)
             except Exception as exc:
-                warnings = [f"Falha ao desinstalar: {exc}"]
+                warnings = [_("Falha ao desinstalar: {error}").format(error=exc)]
             GLib.idle_add(self._uninstall_done, warnings)
         threading.Thread(target=work, daemon=True).start()
 
@@ -857,8 +858,8 @@ class MainWindow(Adw.ApplicationWindow):
                 g.monitor = value
                 self.lib.update(g)
         self._mutate(apply, refresh=False)
-        label = dict(self.shelf.monitors).get(number, "monitor automático")
-        self.toast(f"{game.name} vai abrir em: {label}")
+        label = dict(self.shelf.monitors).get(number, _("monitor automático"))
+        self.toast(_("{name} vai abrir em: {monitor}").format(name=game.name, monitor=label))
 
     def _bottle_task(self, label: str | None) -> bool:
         """label: try to start a bottle task (False if another operation owns the window);
@@ -870,7 +871,7 @@ class MainWindow(Adw.ApplicationWindow):
                 GLib.idle_add(self._kick_queue)  # queued installs waited for us
             return True
         if self._busy:
-            self.toast("Aguarde a operação atual terminar")
+            self.toast(_("Aguarde a operação atual terminar"))
             return False
         self._busy, self._busy_label, self._bottle_busy = True, label, True
         self.refresh()
@@ -878,7 +879,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def open_bottle_prefs(self) -> None:
         if self._busy or self.runner.running:
-            self.toast("Feche os jogos e espere as tarefas terminarem para mexer na garrafa")
+            self.toast(_("Feche os jogos e espere as tarefas terminarem para mexer na garrafa"))
             return
         BottleDialog(self.bottles, self.toast, self._bottle_task,
                      sync_dir=self.cfg.saves_sync_dir,
@@ -894,7 +895,7 @@ class MainWindow(Adw.ApplicationWindow):
         try:
             save_overrides(self.cfg.config_file, steamgriddb_key=key)
         except (OSError, ValueError):
-            self.toast("Não deu para guardar a chave do SteamGridDB")
+            self.toast(_("Não deu para guardar a chave do SteamGridDB"))
             return False
         self.cfg = dataclasses.replace(self.cfg, steamgriddb_key=key)
         self.bottles.cfg = self.cfg
@@ -904,7 +905,7 @@ class MainWindow(Adw.ApplicationWindow):
         try:
             save_overrides(self.cfg.config_file, steam_api_key=key)
         except (OSError, ValueError):
-            self.toast("Não deu para guardar a chave da Steam")
+            self.toast(_("Não deu para guardar a chave da Steam"))
             return False
         self.cfg = dataclasses.replace(self.cfg, steam_api_key=key)
         self.bottles.cfg = self.cfg
@@ -914,7 +915,7 @@ class MainWindow(Adw.ApplicationWindow):
         try:
             save_overrides(self.cfg.config_file, saves_sync_dir=path)
         except (OSError, ValueError):
-            self.toast("Não deu para guardar a pasta de backup")
+            self.toast(_("Não deu para guardar a pasta de backup"))
             return
         self.cfg = dataclasses.replace(self.cfg, saves_sync_dir=path)
         self.bottles.cfg = self.cfg
@@ -931,10 +932,10 @@ class MainWindow(Adw.ApplicationWindow):
                 log.exception("save import failed after backup")
                 text = str(exc)
             except (ValueError, zipfile.BadZipFile) as exc:
-                text = str(exc) or "Não deu certo"
+                text = str(exc) or _("Não deu certo")
             except Exception:
                 log.exception("save operation failed")
-                text = "Não deu certo. Seus saves não foram apagados."
+                text = _("Não deu certo. Seus saves não foram apagados.")
             GLib.idle_add(self._saves_done, gid, text)
         threading.Thread(target=thread, daemon=True).start()
 
@@ -949,9 +950,9 @@ class MainWindow(Adw.ApplicationWindow):
             return
         dirs = saves.guess_save_dirs(game, self.cfg)
         if not dirs:
-            self.toast("Nenhum save encontrado")
+            self.toast(_("Nenhum save encontrado"))
             return
-        dlg = Gtk.FileDialog(title="Exportar saves",
+        dlg = Gtk.FileDialog(title=_("Exportar saves"),
                              initial_name=f"{game.id}-saves.zip")
 
         def done(d, res) -> None:
@@ -962,15 +963,16 @@ class MainWindow(Adw.ApplicationWindow):
             if gfile and gfile.get_path():
                 dest, cfg = Path(gfile.get_path()), self.cfg
                 self._saves_run(lambda: saves.export_zip(dirs, dest, cfg.drive_c, game),
-                                lambda n: f"Saves exportados ({n} arquivos)")
+                                lambda n: ngettext("Saves exportados ({n} arquivo)",
+                                                 "Saves exportados ({n} arquivos)", n).format(n=n))
         dlg.save(self, None, done)
 
     def _import_blocked(self, gid: str, game) -> bool:
         if gid in self._saves_busy:
-            self.toast("Aguarde a importação terminar")
+            self.toast(_("Aguarde a importação terminar"))
             return True
         if self.runner.is_running(gid) or game_process_running(game.exe_path, self.cfg):
-            self.toast("Feche o jogo antes de importar")
+            self.toast(_("Feche o jogo antes de importar"))
             return True
         return self._refuse_if_busy()
 
@@ -980,20 +982,20 @@ class MainWindow(Adw.ApplicationWindow):
         cfg = self.cfg
         self._saves_run(
             lambda: saves.import_any(src, game, cfg, saves.backup_dir_for(game, cfg)),
-            lambda r: "Saves importados. Backup do anterior guardado.", gid)
+            lambda r: _("Saves importados. Backup do anterior guardado."), gid)
 
     def _start_restore(self, gid: str, game, backup) -> None:
         if self._import_blocked(gid, game):
             return
         cfg = self.cfg
         self._saves_run(lambda: saves.restore_backup(backup, game, cfg),
-                        lambda r: "Backup restaurado. O estado anterior ficou guardado.", gid)
+                        lambda r: _("Backup restaurado. O estado anterior ficou guardado."), gid)
 
     def saves_import(self, gid: str, folder: bool) -> None:
         game = self.lib.get(gid)
         if game is None or self._import_blocked(gid, game):
             return
-        dlg = Gtk.FileDialog(title="Importar pasta de saves" if folder else "Importar saves")
+        dlg = Gtk.FileDialog(title=_("Importar pasta de saves") if folder else _("Importar saves"))
 
         def done(d, res) -> None:
             try:
@@ -1019,17 +1021,17 @@ class MainWindow(Adw.ApplicationWindow):
             return
         backups = saves.list_backups(game, self.cfg)
         if not backups:
-            self.toast("Ainda não há backup deste jogo")
+            self.toast(_("Ainda não há backup deste jogo"))
             return
         drop = Gtk.DropDown(model=Gtk.StringList.new([saves.backup_label(p) for p in backups]))
         drop.set_selected(0)
         alert = Adw.AlertDialog(
-            heading="Restaurar backup",
-            body="Escolha o backup. Os saves voltam exatamente ao estado dele. "
-                 "Antes disso, o estado atual também é guardado em backup.")
+            heading=_("Restaurar backup"),
+            body=_("Escolha o backup. Os saves voltam exatamente ao estado dele. "
+                   "Antes disso, o estado atual também é guardado em backup."))
         alert.set_extra_child(drop)
-        alert.add_response("cancel", "Cancelar")
-        alert.add_response("restore", "Restaurar")
+        alert.add_response("cancel", _("Cancelar"))
+        alert.add_response("restore", _("Restaurar"))
         alert.set_default_response("cancel")
         alert.set_close_response("cancel")
         alert.connect("response", lambda _a, r: self._start_restore(
@@ -1041,12 +1043,12 @@ class MainWindow(Adw.ApplicationWindow):
         if game is None:
             return
         if self.runner.is_running(game_id):
-            self.toast("Feche o jogo para mudar as propriedades")
+            self.toast(_("Feche o jogo para mudar as propriedades"))
             return
         PropertiesDialog(
             game, lambda s: self._save_properties(game_id, s),
             on_invalid_env=lambda: self.toast(
-                "Variáveis de ambiente inválidas; mantive as anteriores.")).present(self)
+                _("Variáveis de ambiente inválidas; mantive as anteriores."))).present(self)
 
     def _save_properties(self, game_id: str, settings) -> None:
         game = self.lib.update_game(game_id, lambda g: setattr(g, "settings", settings))
@@ -1060,21 +1062,21 @@ class MainWindow(Adw.ApplicationWindow):
             except Exception:
                 ok = False
             if not ok:
-                GLib.idle_add(self.toast, "Não deu para aplicar as propriedades no Bottles")
+                GLib.idle_add(self.toast, _("Não deu para aplicar as propriedades no Bottles"))
         threading.Thread(target=work, daemon=True).start()
 
     # ---- first run: prepare Bottles and the games bottle ----------------
     def offer_setup(self) -> None:
-        toast = Adw.Toast(title=f"Falta preparar o Bottles e a garrafa \"{self.cfg.bottle}\"",
-                          button_label="Preparar", timeout=0)
+        toast = Adw.Toast(title=_("Falta preparar o Bottles e a garrafa \"{bottle}\"").format(bottle=self.cfg.bottle),
+                          button_label=_("Preparar"), timeout=0)
         toast.connect("button-clicked", lambda *_: self.run_setup())
         self.toasts.add_toast(toast)
 
     def run_setup(self) -> None:
         if self._busy:
-            self.toast("Aguarde a operação atual terminar")
+            self.toast(_("Aguarde a operação atual terminar"))
             return
-        self._busy, self._busy_label = True, "Preparando o Bottles… aguarde"
+        self._busy, self._busy_label = True, _("Preparando o Bottles… aguarde")
         self.refresh()
         threading.Thread(target=self._setup_worker, daemon=True).start()
 
@@ -1089,7 +1091,7 @@ class MainWindow(Adw.ApplicationWindow):
             ok = r.returncode == 0 and self.cfg.bottle_yml.is_file()
             lines = [ln.removeprefix("[erro]").strip()
                      for ln in (r.stderr or r.stdout).splitlines() if ln.strip()]
-            detail = lines[0] if lines else "erro desconhecido"
+            detail = lines[0] if lines else _("erro desconhecido")
         except (OSError, subprocess.SubprocessError) as exc:
             ok, detail = False, str(exc)
         GLib.idle_add(self._setup_done, ok, detail)
@@ -1098,20 +1100,20 @@ class MainWindow(Adw.ApplicationWindow):
         self._busy, self._busy_label = False, ""
         self._reload_and_flush()
         if ok:
-            self.toast("Tudo pronto! Arraste um jogo para cá para instalar.")
+            self.toast(_("Tudo pronto! Arraste um jogo para cá para instalar."))
         else:
-            self.toast(f"Não deu para preparar: {detail}")
+            self.toast(_("Não deu para preparar: {detail}").format(detail=detail))
             self.offer_setup()
         return False
 
     def _game_finished(self, game_id: str, result, error) -> None:
         if error:
-            self.toast(f"Não foi possível iniciar o jogo: {error}")
+            self.toast(_("Não foi possível iniciar o jogo: {error}").format(error=error))
             return
         game = self.lib.get(game_id)
         if result is not None and result.quick_exit and game is not None:
-            toast = Adw.Toast(title=f"{game.name} fechou logo depois de abrir",
-                              button_label="Ver diagnóstico", timeout=10)
+            toast = Adw.Toast(title=_("{name} fechou logo depois de abrir").format(name=game.name),
+                              button_label=_("Ver diagnóstico"), timeout=10)
             toast.connect("button-clicked", lambda *_: self.open_diagnose(game_id))
             self.toasts.add_toast(toast)
 
@@ -1194,8 +1196,8 @@ class MainWindow(Adw.ApplicationWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def _offer_force(self, game) -> None:
-        toast = Adw.Toast(title=f"{game.name} já está aberto (ou travou)",
-                          button_label="Forçar abrir", timeout=8)
+        toast = Adw.Toast(title=_("{name} já está aberto (ou travou)").format(name=game.name),
+                          button_label=_("Forçar abrir"), timeout=8)
         toast.connect("button-clicked", lambda *_: self.force_play(game.id))
         self.toasts.add_toast(toast)
 
@@ -1204,20 +1206,20 @@ class MainWindow(Adw.ApplicationWindow):
         if game is None:
             return
         if game_id in self._saves_busy:
-            self.toast("Aguarde a importação terminar")
+            self.toast(_("Aguarde a importação terminar"))
             return
         if self._busy:
-            self.toast("Aguarde a operação atual terminar para jogar")
+            self.toast(_("Aguarde a operação atual terminar para jogar"))
             return
-        self.toast("Fechando os jogos abertos…")
+        self.toast(_("Fechando os jogos abertos…"))
         self.runner.force_play(game)
 
     def play(self, game_id: str) -> None:
         game = self.lib.get(game_id)
         if game and game_id in self._saves_busy:
-            self.toast("Aguarde a importação terminar")
+            self.toast(_("Aguarde a importação terminar"))
         elif game and self._busy:
-            self.toast("Aguarde a operação atual terminar para jogar")
+            self.toast(_("Aguarde a operação atual terminar para jogar"))
         elif game:
             self.runner.play(game)
 
@@ -1226,7 +1228,7 @@ class MainWindow(Adw.ApplicationWindow):
         try:
             self.lib.set_sort(value.get_string())
         except (ValueError, OSError):
-            self.toast("Não foi possível salvar a ordem escolhida")
+            self.toast(_("Não foi possível salvar a ordem escolhida"))
         self.refresh()
 
     def _on_view(self, button, value) -> None:
@@ -1280,7 +1282,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _deferred_note(self) -> None:
         if self._busy:
-            self.toast("Será aplicado quando terminar")
+            self.toast(_("Será aplicado quando terminar"))
 
     def toggle_favorite(self, gid: str) -> None:
         # _mutate defers while a worker owns the file; update_game writes under the lock
@@ -1321,7 +1323,9 @@ class MainWindow(Adw.ApplicationWindow):
         known = [g.size_bytes for g in games if g.status == "ok" and g.size_bytes > 0]
         count = sum(1 for g in games if g.status == "ok")
         self.title_widget.set_subtitle(
-            f"{count} {'jogo' if count == 1 else 'jogos'} · {fmt.size(sum(known))} no total"
+            _("{games} · {size} no total").format(
+                games=ngettext("{n} jogo", "{n} jogos", count).format(n=count),
+                size=fmt.size(sum(known)))
             if count and known else "")
         self._update_hero()
 
@@ -1344,7 +1348,7 @@ class MainWindow(Adw.ApplicationWindow):
     # ---- startup work -------------------------------------------------
     def start_background(self) -> None:
         self._busy = True  # the import worker owns the library file
-        self._busy_label = "Carregando…"
+        self._busy_label = _("Carregando…")
         threading.Thread(target=self._import_worker, daemon=True).start()
 
     def _import_worker(self) -> None:
@@ -1358,7 +1362,7 @@ class MainWindow(Adw.ApplicationWindow):
                 private.load()
                 import_existing(self.cfg, private, self.bottles)
             except Exception as exc:
-                GLib.idle_add(self.toast, f"Falha ao importar jogos: {exc}")
+                GLib.idle_add(self.toast, _("Falha ao importar jogos: {error}").format(error=exc))
         GLib.idle_add(self._after_import)
 
     def _after_import(self) -> bool:
@@ -1400,8 +1404,8 @@ class MainWindow(Adw.ApplicationWindow):
             log.debug("update check failed", exc_info=True)
 
     def _offer_update(self, tag: str, url: str) -> bool:
-        toast = Adw.Toast(title=f"Game Hub {tag.lstrip('vV')} disponível",
-                          button_label="Baixar", timeout=0)
+        toast = Adw.Toast(title=_("Game Hub {version} disponível").format(version=tag.lstrip("vV")),
+                          button_label=_("Baixar"), timeout=0)
         toast.connect("button-clicked",
                       lambda *_: Gtk.UriLauncher.new(url).launch(self, None, None, None))
         self.toasts.add_toast(toast)
@@ -1411,7 +1415,7 @@ class MainWindow(Adw.ApplicationWindow):
         try:
             save_overrides(self.cfg.config_file, check_updates=on)
         except (OSError, ValueError):
-            self.toast("Não deu para guardar essa opção")
+            self.toast(_("Não deu para guardar essa opção"))
             return False
         self.cfg = dataclasses.replace(self.cfg, check_updates=on)
         self.bottles.cfg = self.cfg
@@ -1429,7 +1433,7 @@ class MainWindow(Adw.ApplicationWindow):
         if not self.lib.meta.get("perf_applied"):
             self.lib.meta["perf_applied"] = True
             self.lib.save()
-            self.toast("Garrafa ajustada para desempenho máximo")
+            self.toast(_("Garrafa ajustada para desempenho máximo"))
         return False
 
     def _art_worker(self, todo) -> None:

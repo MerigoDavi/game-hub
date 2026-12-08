@@ -11,6 +11,16 @@ APP_ID="io.github.gamehub"
 
 bash "$REPO_DIR/gamehub/setup.sh" "$@"
 
+# Traduções (opcional): sem o msgfmt do gettext, o app fica em português ------
+if command -v msgfmt >/dev/null 2>&1; then
+    for po in "$REPO_DIR"/po/*.po; do
+        lang="$(basename "$po" .po)"
+        mkdir -p "$REPO_DIR/gamehub/locale/$lang/LC_MESSAGES"
+        msgfmt -o "$REPO_DIR/gamehub/locale/$lang/LC_MESSAGES/game-hub.mo" "$po" \
+            || echo "Aviso: não deu para compilar a tradução '$lang'; o app fica em português."
+    done
+fi
+
 # Atalho no menu --------------------------------------------------------------- ------------------------------------------------------------
 # Escape the repo path for use as a sed replacement (\, & and | are special).
 escaped_dir="$(printf '%s' "$REPO_DIR" | sed -e 's/[\\&|]/\\&/g')"

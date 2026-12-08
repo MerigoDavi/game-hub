@@ -4,9 +4,22 @@ DESTDIR ?=
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
 SHARE := $(DESTDIR)$(PREFIX)/share
 
-.PHONY: install dist test
+LANGS := $(basename $(notdir $(wildcard po/*.po)))
+MOS := $(foreach l,$(LANGS),gamehub/locale/$(l)/LC_MESSAGES/game-hub.mo)
 
-install:
+.PHONY: install dist test mo pot
+
+# Compiled translations (needs gettext's msgfmt); gamehub/locale/ is not tracked.
+mo: $(MOS)
+
+gamehub/locale/%/LC_MESSAGES/game-hub.mo: po/%.po
+	mkdir -p $(dir $@)
+	msgfmt -o $@ $<
+
+pot:
+	python3 tools/check_i18n.py --update
+
+install: mo
 	install -d $(SHARE)/game-hub
 	cp -r gamehub $(SHARE)/game-hub/
 	find $(SHARE)/game-hub -name __pycache__ -prune -exec rm -rf {} +

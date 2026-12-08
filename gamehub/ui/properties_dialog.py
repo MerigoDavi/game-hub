@@ -14,6 +14,7 @@ from gi.repository import Adw, GLib, Gtk
 from gamehub.core import mangohud
 from gamehub.core.gamesettings import parse_env
 from gamehub.core.library import GameSettings
+from gamehub.i18n import _
 
 BOTTLES = "com.usebottles.bottles"
 
@@ -45,7 +46,7 @@ class PropertiesDialog(Adw.PreferencesDialog):
 
     def __init__(self, game, on_save: Callable[[GameSettings], None],
                  on_invalid_env: Callable[[], None] | None = None):
-        super().__init__(title="Propriedades", content_width=520, content_height=640)
+        super().__init__(title=_("Propriedades"), content_width=520, content_height=640)
         self._original: GameSettings = game.settings
         self._on_save = on_save
         self._on_invalid_env = on_invalid_env
@@ -55,44 +56,44 @@ class PropertiesDialog(Adw.PreferencesDialog):
         page = Adw.PreferencesPage()
         self.add(page)
 
-        perf = Adw.PreferencesGroup(title="Desempenho")
+        perf = Adw.PreferencesGroup(title=_("Desempenho"))
         page.add(perf)
-        self._gamemode = self._switch(perf, "Modo jogo", "Prioriza o jogo no sistema", s.gamemode)
-        self._gpu = self._switch(perf, "Placa de vídeo dedicada",
-                                 "Usa a GPU mais potente, se houver", s.discrete_gpu)
-        self._dxvk = self._switch(perf, "DXVK", "Melhora jogos que usam DirectX 9 a 11", s.dxvk)
-        self._vkd3d = self._switch(perf, "VKD3D", "Melhora jogos que usam DirectX 12", s.vkd3d)
-        self._fsr = self._switch(perf, "FSR", "Aumenta a nitidez em resoluções menores", s.fsr)
+        self._gamemode = self._switch(perf, _("Modo jogo"), _("Prioriza o jogo no sistema"), s.gamemode)
+        self._gpu = self._switch(perf, _("Placa de vídeo dedicada"),
+                                 _("Usa a GPU mais potente, se houver"), s.discrete_gpu)
+        self._dxvk = self._switch(perf, "DXVK", _("Melhora jogos que usam DirectX 9 a 11"), s.dxvk)
+        self._vkd3d = self._switch(perf, "VKD3D", _("Melhora jogos que usam DirectX 12"), s.vkd3d)
+        self._fsr = self._switch(perf, "FSR", _("Aumenta a nitidez em resoluções menores"), s.fsr)
 
-        screen = Adw.PreferencesGroup(title="Tela")
+        screen = Adw.PreferencesGroup(title=_("Tela"))
         page.add(screen)
-        self._mango = self._switch(screen, "Mostrar FPS (MangoHud)",
-                                   "Exibe desempenho em tempo real sobre o jogo", s.mangohud)
-        self._install_btn = Gtk.Button(label="Instalar", valign=Gtk.Align.CENTER,
+        self._mango = self._switch(screen, _("Mostrar FPS (MangoHud)"),
+                                   _("Exibe desempenho em tempo real sobre o jogo"), s.mangohud)
+        self._install_btn = Gtk.Button(label=_("Instalar"), valign=Gtk.Align.CENTER,
                                        css_classes=["suggested-action"])
         self._install_btn.connect("clicked", lambda *_: self._install_mangohud())
         # own row: a suffix of the (insensitive) switch row would be insensitive too
-        self._install_row = Adw.ActionRow(title="MangoHud não está instalado",
-                                          subtitle="Baixa uma vez e vale para todos os jogos",
+        self._install_row = Adw.ActionRow(title=_("MangoHud não está instalado"),
+                                          subtitle=_("Baixa uma vez e vale para todos os jogos"),
                                           visible=False)
         self._install_row.add_suffix(self._install_btn)
         screen.add(self._install_row)
         self._mango.set_sensitive(False)
-        self._mango.set_subtitle("Verificando…")
+        self._mango.set_subtitle(_("Verificando…"))
 
-        net = Adw.PreferencesGroup(title="Internet")
+        net = Adw.PreferencesGroup(title=_("Internet"))
         page.add(net)
-        self._offline = self._switch(net, "Jogar offline",
-                                     "Bloqueia o acesso do jogo à internet", s.offline)
+        self._offline = self._switch(net, _("Jogar offline"),
+                                     _("Bloqueia o acesso do jogo à internet"), s.offline)
 
-        adv = Adw.PreferencesGroup(title="Avançado")
+        adv = Adw.PreferencesGroup(title=_("Avançado"))
         page.add(adv)
-        self._args = Adw.EntryRow(title="Argumentos", text=s.args)
+        self._args = Adw.EntryRow(title=_("Argumentos"), text=s.args)
         adv.add(self._args)
 
         env_group = Adw.PreferencesGroup(
-            title="Variáveis de ambiente",
-            description="Uma por linha, no formato NOME=valor")
+            title=_("Variáveis de ambiente"),
+            description=_("Uma por linha, no formato NOME=valor"))
         page.add(env_group)
         self._env = Gtk.TextView(wrap_mode=Gtk.WrapMode.NONE, monospace=True, top_margin=10,
                                  bottom_margin=10, left_margin=12, right_margin=12,
@@ -130,24 +131,24 @@ class PropertiesDialog(Adw.PreferencesDialog):
 
     def _apply_mangohud_state(self, present: bool) -> None:
         if self._branch is None:
-            self._mango.set_subtitle("Não foi possível verificar o MangoHud")
+            self._mango.set_subtitle(_("Não foi possível verificar o MangoHud"))
             self._mango.set_sensitive(self._mango.get_active())  # can still be turned off
         elif present:
-            self._mango.set_subtitle("Exibe desempenho em tempo real sobre o jogo")
+            self._mango.set_subtitle(_("Exibe desempenho em tempo real sobre o jogo"))
             self._mango.set_sensitive(True)
             self._install_row.set_visible(False)
         else:
-            self._mango.set_subtitle("Exibe desempenho em tempo real sobre o jogo")
+            self._mango.set_subtitle(_("Exibe desempenho em tempo real sobre o jogo"))
             self._mango.set_sensitive(False)
             self._install_row.set_visible(True)
             self._install_btn.set_sensitive(True)
-            self._install_btn.set_label("Instalar")
+            self._install_btn.set_label(_("Instalar"))
 
     def _install_mangohud(self) -> None:
         if self._branch is None:
             return
         self._install_btn.set_sensitive(False)
-        self._install_btn.set_label("Instalando…")
+        self._install_btn.set_label(_("Instalando…"))
         ref = mangohud.extension_ref(self._branch)
 
         def work() -> None:
@@ -165,7 +166,7 @@ class PropertiesDialog(Adw.PreferencesDialog):
             self._mango.set_active(True)
         else:
             self._apply_mangohud_state(False)
-            self._mango.set_subtitle("Não deu para instalar. Verifique a internet e tente de novo")
+            self._mango.set_subtitle(_("Não deu para instalar. Verifique a internet e tente de novo"))
         return False
 
     # ---- env + save -----------------------------------------------------

@@ -1,5 +1,6 @@
 .superpowers/
 __pycache__/
+gamehub/locale/
 .pytest_cache/
 *.pyc
 .worktrees/

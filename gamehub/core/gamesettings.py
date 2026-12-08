@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 
 from gamehub.core.library import GameSettings
+from gamehub.i18n import _
 
 _KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -32,6 +33,6 @@ def parse_env(text: str) -> dict[str, str]:
         key, sep, value = line.partition("=")
         key = key.strip()
         if not sep or not _KEY.match(key):
-            raise ValueError(f"Linha inválida: {line}")
+            raise ValueError(_("Linha inválida: {line}").format(line=line))
         out[key] = value.strip()
     return out

@@ -25,6 +25,7 @@ from gamehub.core.gamesettings import program_options
 from gamehub.core.library import Game, Library
 from gamehub.core.safety import safe_rmtree
 from gamehub.core.uninstall import unity_save_dir
+from gamehub.i18n import _
 
 log = logging.getLogger(__name__)
 
@@ -162,7 +163,7 @@ def copy_portable(src: Source, target: Path, home: Path | None = None,
         _cp(root, target, cancel)
         return
     if src.exe is None:
-        raise InstallFailed("Escolha a pasta do jogo, não uma pasta geral como Downloads")
+        raise InstallFailed(_("Escolha a pasta do jogo, não uma pasta geral como Downloads"))
     target.mkdir()
     for f in portable_items(src, root):
         _cp(f, target / f.name, cancel)
@@ -279,7 +280,7 @@ def _wait_with_progress(
                 kill_installer()
                 break
             size = _dir_size(target) if target.exists() else 0
-            progress("Instalando…", size)
+            progress(_("Instalando…"), size)
             now = time.monotonic()
             activity = _activity_size(target, cfg) if stall else size
             if activity != last_size:
@@ -301,7 +302,7 @@ def _wait_with_progress(
     if cancelled.is_set() or (cancel is not None and cancel.is_set()):
         raise InstallCancelled()
     if stalled.is_set():
-        raise InstallFailed("A instalação automática travou")
+        raise InstallFailed(_("A instalação automática travou"))
     return rc
 
 
@@ -349,7 +350,7 @@ def run_install(
                                 bottles=bottles, stall=not interactive and bool(args), cfg=cfg,
                                 cancel=cancel)
         else:
-            progress("Copiando…", None)
+            progress(_("Copiando…"), None)
             plan.target_dir.parent.mkdir(parents=True, exist_ok=True)
             copy_portable(src, plan.target_dir, home, cancel)
 
@@ -365,7 +366,7 @@ def run_install(
                 # rank only what this install created: never a game that was already there
                 picked = pick_exe(parent, plan.name, only=set(new))
         if picked is None:
-            raise InstallFailed("A instalação automática não funcionou")
+            raise InstallFailed(_("A instalação automática não funcionou"))
         if isinstance(picked, list):
             return picked
         return finish_install(plan, picked, cfg=cfg, lib=lib, bottles=bottles)
@@ -433,10 +434,10 @@ def _finish_install(
     exe = Path(exe)
     install_dir = game_root(exe, cfg.drive_c / "Games")
     if install_dir == cfg.drive_c / "Games":
-        raise InstallFailed("Esse executável está solto na pasta de jogos")
+        raise InstallFailed(_("Esse executável está solto na pasta de jogos"))
     other = lib.overlapping(game.id, install_dir, LIVE)
     if other is not None:
-        raise InstallFailed(f"Esse executável fica na pasta de outro jogo ({other.name})")
+        raise InstallFailed(_("Esse executável fica na pasta de outro jogo ({name})").format(name=other.name))
     bottles.add_program(game.program_name, exe)
     try:
         if not bottles.set_program_options(

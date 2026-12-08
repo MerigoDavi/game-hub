@@ -11,6 +11,7 @@ from gamehub.core import fmt
 from gamehub.core.monitor import is_unity
 from gamehub.ui import icons
 from gamehub.ui.hero import KenBurnsPicture, load_texture
+from gamehub.i18n import _
 
 CARD_W, CARD_H = 150, 225
 ADD_KEY = "\0add"  # _focus_gid value while "+ Adicionar" holds focus
@@ -124,7 +125,7 @@ class Shelf(Gtk.ScrolledWindow):
         btn = Gtk.Button(valign=Gtk.Align.START, margin_top=6)
         btn.add_css_class("card-add")
         btn.set_size_request(*self._size())
-        label = Gtk.Label(label="+ Adicionar")
+        label = Gtk.Label(label=_("+ Adicionar"))
         btn.set_child(label)
         btn.connect("clicked", lambda *_: self.emit("add-requested"))
         focus = Gtk.EventControllerFocus()
@@ -179,7 +180,7 @@ class Shelf(Gtk.ScrolledWindow):
             self._plays[game.id] = play
             if self.play_blocked:
                 play.set_sensitive(False)
-                play.set_tooltip_text("Aguarde a instalação terminar")
+                play.set_tooltip_text(_("Aguarde a instalação terminar"))
             overlay.add_overlay(play)
             overlay.add_overlay(self._make_menu(game))
             if game.favorite:
@@ -254,13 +255,13 @@ class Shelf(Gtk.ScrolledWindow):
                     lambda _a, value: self.emit("set-category", game.id, value.get_string()))
         group.add_action(cat)
         menu = Gio.Menu()
-        menu.append("Favorito", "card.favorite")
+        menu.append(_("Favorito"), "card.favorite")
         categories = Gio.Menu()
-        for label, value in (("Nenhuma", ""), ("Jogando", "jogando"),
-                             ("Quero jogar", "quero-jogar"), ("Terminado", "terminados")):
+        for label, value in ((_("Nenhuma"), ""), (_("Jogando"), "jogando"),
+                             (_("Quero jogar"), "quero-jogar"), (_("Terminado"), "terminados")):
             categories.append(label, f"card.category('{value}')")
-        menu.append_submenu("Categoria", categories)
-        menu.append("Forçar abrir", "card.force")
+        menu.append_submenu(_("Categoria"), categories)
+        menu.append(_("Forçar abrir"), "card.force")
         if self.monitors and is_unity(game):
             mon = Gio.SimpleAction.new_stateful("monitor", GLib.VariantType.new("i"),
                                                 GLib.Variant("i", game.monitor or 0))
@@ -271,22 +272,22 @@ class Shelf(Gtk.ScrolledWindow):
             mon.connect("change-state", on_monitor)
             group.add_action(mon)
             sub = Gio.Menu()
-            sub.append("Automático", "card.monitor(0)")
+            sub.append(_("Automático"), "card.monitor(0)")
             for number, label in self.monitors:
                 sub.append(label, f"card.monitor({number})")
-            menu.append_submenu("Monitor", sub)
+            menu.append_submenu(_("Monitor"), sub)
         saves = Gio.Menu()
-        saves.append("Exportar…", "card.saves-export")
-        saves.append("Importar arquivo…", "card.saves-import-file")
-        saves.append("Importar pasta…", "card.saves-import-folder")
-        saves.append("Restaurar backup…", "card.saves-restore")
-        menu.append_submenu("Saves", saves)
-        menu.append("Conquistas", "card.achievements")
-        menu.append("Propriedades", "card.properties")
-        menu.append("Diagnóstico", "card.diagnose")
-        menu.append("Trocar capa…", "card.cover")
-        menu.append("Buscar capa de novo", "card.recover")
-        menu.append("Desinstalar", "card.uninstall")
+        saves.append(_("Exportar…"), "card.saves-export")
+        saves.append(_("Importar arquivo…"), "card.saves-import-file")
+        saves.append(_("Importar pasta…"), "card.saves-import-folder")
+        saves.append(_("Restaurar backup…"), "card.saves-restore")
+        menu.append_submenu(_("Saves"), saves)
+        menu.append(_("Conquistas"), "card.achievements")
+        menu.append(_("Propriedades"), "card.properties")
+        menu.append(_("Diagnóstico"), "card.diagnose")
+        menu.append(_("Trocar capa…"), "card.cover")
+        menu.append(_("Buscar capa de novo"), "card.recover")
+        menu.append(_("Desinstalar"), "card.uninstall")
         btn = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu,
                              halign=Gtk.Align.END, valign=Gtk.Align.START,
                              margin_top=6, margin_end=6)
@@ -304,22 +305,22 @@ class Shelf(Gtk.ScrolledWindow):
                         margin_bottom=12, margin_start=10, margin_end=10)
         box.append(inner)
         if game.status == "queued":
-            inner.append(Gtk.Label(label="Na fila", css_classes=["caption-heading"]))
-            btn = Gtk.Button(label="Cancelar", css_classes=["pill"])
+            inner.append(Gtk.Label(label=_("Na fila"), css_classes=["caption-heading"]))
+            btn = Gtk.Button(label=_("Cancelar"), css_classes=["pill"])
             btn.connect("clicked", lambda *_: self.emit("cancel-queued", game.id))
             inner.append(btn)
         elif game.status == "installing":
             inner.append(Gtk.Spinner(spinning=True))
-            label = Gtk.Label(label=self._progress.get(game.id, "Instalando…"),
+            label = Gtk.Label(label=self._progress.get(game.id, _("Instalando…")),
                               css_classes=["caption"])
             self._progress_labels[game.id] = label
             inner.append(label)
-            btn = Gtk.Button(label="Cancelar", css_classes=["pill"])
+            btn = Gtk.Button(label=_("Cancelar"), css_classes=["pill"])
             btn.connect("clicked", lambda *_: self.emit("cancel-install", game.id))
             inner.append(btn)
         else:
-            inner.append(Gtk.Label(label="Falhou", css_classes=["caption-heading"]))
-            btn = Gtk.Button(label="Remover", css_classes=["pill"])
+            inner.append(Gtk.Label(label=_("Falhou"), css_classes=["caption-heading"]))
+            btn = Gtk.Button(label=_("Remover"), css_classes=["pill"])
             btn.connect("clicked", lambda *_: self.emit("remove", game.id))
             inner.append(btn)
         return box

@@ -6,6 +6,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("Graphene", "1.0")
 from gi.repository import Adw, GObject, Gdk, Graphene, Gtk
+from gamehub.i18n import _
 
 KEN_BURNS_SECONDS = 20_000
 KEN_BURNS_MAX = 1.08
@@ -114,7 +115,7 @@ class Hero(Gtk.Overlay):
         if self._button is not None:
             self._button.set_sensitive(True)
             # while running the button offers "Forçar abrir" (a hung game shows nothing)
-            self._button.set_label("Jogando… · Forçar abrir" if self._running else "Jogar")
+            self._button.set_label(_("Jogando… · Forçar abrir") if self._running else _("Jogar"))
             if self._running:
                 self._button.add_css_class("running")
             else:
@@ -145,12 +146,12 @@ class Hero(Gtk.Overlay):
             title.add_css_class("hero-title")
             col.append(title)
         if last_played:
-            eyebrow = Gtk.Label(label="Continuar jogando", xalign=0)
+            eyebrow = Gtk.Label(label=_("Continuar jogando"), xalign=0)
             eyebrow.add_css_class("hero-eyebrow")
             col.append(eyebrow)
         if info:
             col.append(Gtk.Label(label=info, xalign=0, css_classes=["hero-info"]))
-        btn = Gtk.Button(label="Jogar", halign=Gtk.Align.START)
+        btn = Gtk.Button(label=_("Jogar"), halign=Gtk.Align.START)
         btn.add_css_class("play")
         btn.connect("clicked", lambda *_: self.emit(
             "force-requested" if self._running else "play-requested", game.id))

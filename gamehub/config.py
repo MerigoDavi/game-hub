@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
+from gamehub.i18n import _
 
 DEFAULT_BOTTLE = "Jogos"
 
@@ -61,9 +62,9 @@ def save_overrides(config_file: Path, **changes) -> None:
         try:
             data = json.loads(config_file.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
-            raise ValueError("config.json ilegível") from exc
+            raise ValueError(_("config.json ilegível")) from exc
         if not isinstance(data, dict):
-            raise ValueError("config.json inválido")
+            raise ValueError(_("config.json inválido"))
     for key, value in changes.items():
         if value is None:
             data.pop(key, None)
@@ -99,7 +100,7 @@ def load_config(home: Path | None = None, errors: list[str] | None = None) -> Co
         if not isinstance(overrides, dict):
             overrides = {}
             if errors is not None:
-                errors.append("O config.json do Game Hub é inválido; usando o padrão.")
+                errors.append(_("O config.json do Game Hub é inválido; usando o padrão."))
 
     def pick(key: str, default: Path) -> Path:
         return Path(overrides[key]).expanduser() if key in overrides else default

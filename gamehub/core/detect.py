@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+from gamehub.i18n import _
 
 ARCHIVE_EXTS = {".zip", ".rar", ".7z", ".iso"}
 GENERIC_DIRS = {"Downloads", "Área de trabalho", "Desktop", "Documentos", "Documents"}
@@ -13,8 +14,8 @@ _INSTALLER_NAME = re.compile(r"^(setup|install)", re.I)
 
 
 class ArchiveError(Exception):
-    def __init__(self, message: str = "Extraia o arquivo primeiro e arraste a pasta"):
-        super().__init__(message)
+    def __init__(self, message: str | None = None):
+        super().__init__(message or _("Extraia o arquivo primeiro e arraste a pasta"))
 
 
 @dataclass
@@ -135,7 +136,7 @@ def classify(path: Path, home: Path | None = None) -> Source:
                 if _exes(sub):
                     folder, exes = sub, _exes(sub)
         if not exes:
-            raise ValueError("Nenhum .exe encontrado")
+            raise ValueError(_("Nenhum .exe encontrado"))
 
     pexe = _portable_exe(folder, exes)
     if pexe is not None:
@@ -146,5 +147,5 @@ def classify(path: Path, home: Path | None = None) -> Source:
         return Source("installer", folder, exe, _name(chosen, exe, home))
     exe = exes[0] if len(exes) == 1 else None
     if exe is None and is_generic_dir(folder, home):
-        raise ValueError("Escolha a pasta do jogo, não uma pasta geral como Downloads")
+        raise ValueError(_("Escolha a pasta do jogo, não uma pasta geral como Downloads"))
     return Source("portable", folder, exe, _name(chosen, exe or exes[0], home))

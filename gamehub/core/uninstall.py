@@ -9,6 +9,7 @@ from gamehub.core.bottles import Bottles
 from gamehub.core.desktop import remove_entry
 from gamehub.core.library import Game, Library
 from gamehub.core.safety import safe_rmtree
+from gamehub.i18n import _
 
 INNO_ARGS = ["/VERYSILENT", "/SUPPRESSMSGBOXES"]
 
@@ -73,7 +74,7 @@ def uninstall(
     # Never touch a folder that is (or holds, or sits inside) another game's folder.
     shared = lib.overlapping(game.id, install_dir, ("ok", "installing")) is not None
     if shared:
-        warnings.append("A pasta deste jogo é de outro jogo também; ela não foi apagada.")
+        warnings.append(_("A pasta deste jogo é de outro jogo também; ela não foi apagada."))
 
     # Resolve save dir before the folder is deleted.
     save_dir: Path | None = None
@@ -88,12 +89,12 @@ def uninstall(
 
     still_running = False
     if game.uninstaller and not shared:
-        fail = "O desinstalador do jogo falhou; removendo a pasta mesmo assim."
+        fail = _("O desinstalador do jogo falhou; removendo a pasta mesmo assim.")
         proc = None
         try:
             if not Path(game.uninstaller).is_file():
                 warnings.append(
-                    "O desinstalador do jogo não foi encontrado; removendo a pasta mesmo assim."
+                    _("O desinstalador do jogo não foi encontrado; removendo a pasta mesmo assim.")
                 )
             else:
                 proc = bottles.run_exe(Path(game.uninstaller), INNO_ARGS)
@@ -104,8 +105,8 @@ def uninstall(
                 warnings.append(fail)
             else:  # e.g. timed out: it may still be running inside Wine
                 still_running = True
-                warnings.append("O desinstalador do jogo ainda está rodando; "
-                                "a pasta não foi apagada.")
+                warnings.append(_("O desinstalador do jogo ainda está rodando; "
+                                  "a pasta não foi apagada."))
                 try:
                     proc.kill()
                 except Exception:
@@ -118,17 +119,17 @@ def uninstall(
             warnings.append(msg)
 
     if not shared and not still_running:
-        step("Não foi possível remover a pasta do jogo.",
+        step(_("Não foi possível remover a pasta do jogo."),
              lambda: safe_rmtree(install_dir, cfg))
     if save_dir is not None:
-        step("Não foi possível remover os saves do jogo.",
+        step(_("Não foi possível remover os saves do jogo."),
              lambda: safe_rmtree(save_dir, cfg, allow_save_dir=True))
-    step("Não foi possível remover o programa do Bottles.",
+    step(_("Não foi possível remover o programa do Bottles."),
          lambda: bottles.remove_program(game.program_name))
-    step("Não foi possível remover o atalho do jogo.",
+    step(_("Não foi possível remover o atalho do jogo."),
          lambda: remove_entry(game.id, cfg.apps_dir))
-    step("Não foi possível remover a arte do jogo.",
+    step(_("Não foi possível remover a arte do jogo."),
          lambda: safe_rmtree(cfg.art_dir / game.id, cfg))
-    step("Não foi possível atualizar a biblioteca.",
+    step(_("Não foi possível atualizar a biblioteca."),
          lambda: (lib.remove(game.id), lib.save()))
     return warnings

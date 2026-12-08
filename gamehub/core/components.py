@@ -1,13 +1,15 @@
 """Wine runners and common Windows dependencies offered in the bottle preferences."""
 from __future__ import annotations
 
+from gamehub.i18n import N_
+
 # (Bottles dependency id, label). Every id is verified against the Bottles catalog.
 COMMON_DEPS = [
     ("vcredist2019", "Visual C++ 2015–2022"),
     ("dotnet48", ".NET Framework 4.8"),
     ("d3dx9", "DirectX 9 (d3dx9)"),
-    ("xact", "Áudio XACT"),
-    ("allfonts", "Fontes do Windows"),
+    ("xact", N_("Áudio XACT")),
+    ("allfonts", N_("Fontes do Windows")),
 ]
 
 

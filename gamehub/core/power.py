@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Callable
 
 from gi.repository import Gio, GLib
+from gamehub.i18n import _
 
 _SERVICES = (
     ("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"),
@@ -17,9 +18,9 @@ def _system_bus():
 
 
 class PowerHold:
-    def __init__(self, bus_get: Callable[[], object] = _system_bus, reason: str = "Jogo aberto"):
+    def __init__(self, bus_get: Callable[[], object] = _system_bus, reason: str | None = None):
         self._bus_get = bus_get
-        self._reason = reason
+        self._reason = reason or _("Jogo aberto")
         self._bus = None
         self._service: tuple[str, str] | None = None
         self._cookie: int | None = None

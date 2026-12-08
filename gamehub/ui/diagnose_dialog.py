@@ -7,13 +7,14 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gtk
 
 from gamehub.core.diagnose import Hint
+from gamehub.i18n import _
 
 
 class DiagnoseDialog(Adw.Dialog):
     """Why a game may not open: suggested fixes first, then the raw logs."""
 
     def __init__(self, game_name: str, hints: list[Hint], logs: list[tuple[str, str]]):
-        super().__init__(title="Diagnóstico", content_width=560, content_height=620)
+        super().__init__(title=_("Diagnóstico"), content_width=560, content_height=620)
         self._logs = logs
 
         page = Adw.PreferencesPage()
@@ -27,12 +28,12 @@ class DiagnoseDialog(Adw.Dialog):
                 summary.add(row)
         else:
             summary.set_description(
-                "Não achei nada conhecido nos registros. Veja o texto abaixo "
-                "ou copie e procure o erro.")
+                _("Não achei nada conhecido nos registros. Veja o texto abaixo "
+                  "ou copie e procure o erro."))
 
         if logs:
-            group = Adw.PreferencesGroup(title="Registros")
-            copy = Gtk.Button(label="Copiar log", valign=Gtk.Align.CENTER)
+            group = Adw.PreferencesGroup(title=_("Registros"))
+            copy = Gtk.Button(label=_("Copiar log"), valign=Gtk.Align.CENTER)
             copy.add_css_class("flat")
             copy.connect("clicked", self._copy)
             group.set_header_suffix(copy)
@@ -57,4 +58,4 @@ class DiagnoseDialog(Adw.Dialog):
     def _copy(self, button: Gtk.Button) -> None:
         text = "\n\n".join(f"== {label} ==\n{body}" for label, body in self._logs)
         Gdk.Display.get_default().get_clipboard().set(text)
-        button.set_label("Copiado")
+        button.set_label(_("Copiado"))

@@ -18,12 +18,13 @@ from gamehub.config import Config
 from gamehub.core import steamschema
 from gamehub.core.steamschema import AchievementInfo
 from gamehub.core.library import Game, Library
+from gamehub.i18n import N_, _
 
 log = logging.getLogger(__name__)
 
 MAX_FILE = 2 * 1024 * 1024
-SECRET = "Conquista secreta"
-TITLE = "Conquista desbloqueada"
+SECRET = N_("Conquista secreta")
+TITLE = N_("Conquista desbloqueada")
 
 
 @dataclass
@@ -223,7 +224,7 @@ def build_rows(infos: list[AchievementInfo], unlocks: dict[str, Unlock]) -> list
         return _sort(pretty_rows)
     if _keyless_unmatched(infos, unlocks):
         # can't tell which is which: show what was unlocked, then the whole list unmarked
-        rest = [Row(i.api_name, i.name, SECRET if i.hidden else i.description, False, None,
+        rest = [Row(i.api_name, i.name, _(SECRET) if i.hidden else i.description, False, None,
                     i.percent, i.icon, i.icon_gray, lock_known=False) for i in infos]
         return _sort(pretty_rows) + sorted(rest, key=lambda r: (
             -(r.percent if r.percent is not None else -1), r.name.lower()))
@@ -231,7 +232,7 @@ def build_rows(infos: list[AchievementInfo], unlocks: dict[str, Unlock]) -> list
     rows = []
     for i, info in enumerate(infos):
         u = matched.get(i)
-        desc = SECRET if info.hidden and u is None else info.description
+        desc = _(SECRET) if info.hidden and u is None else info.description
         rows.append(Row(info.api_name, info.name or pretty(info.api_name), desc,
                         u is not None, u.unlocked_at if u else None, info.percent,
                         info.icon, info.icon_gray))
@@ -326,7 +327,7 @@ class Watcher:
             self.seen.add(api_name)
             name, icon = self._display(api_name)
             try:
-                self._notify(TITLE, name, icon)
+                self._notify(_(TITLE), name, icon)
             except Exception:
                 pass  # no notify-send: the unlock is still recorded
             self._save([api_name])

@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from gamehub.core.library import Game
+from gamehub.i18n import _
 
 
 def is_unity(game: Game) -> bool:
@@ -34,6 +35,6 @@ def monitor_choices(connectors: list[str]) -> list[tuple[int, str]]:
     """(unity_monitor_number, label), numbered in the given (Wine/RandR) order."""
     out = []
     for i, c in enumerate(connectors, start=1):
-        kind = "Tela do notebook" if c.startswith(_LAPTOP_PREFIXES) else "Monitor externo"
-        out.append((i, f"{kind} ({c})"))
+        kind = _("Tela do notebook") if c.startswith(_LAPTOP_PREFIXES) else _("Monitor externo")
+        out.append((i, _("{kind} ({connector})").format(kind=kind, connector=c)))
     return out

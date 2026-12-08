@@ -8,6 +8,7 @@ from pathlib import Path
 
 from gamehub.core.detect import Source
 from gamehub.core.library import Game
+from gamehub.i18n import _
 
 
 @dataclass
@@ -96,7 +97,7 @@ class InstallQueue:
             if not isinstance(raw, list):
                 raise ValueError
         except (OSError, ValueError, KeyError, TypeError):
-            return ["A fila salva estava ilegível e foi ignorada."]
+            return [_("A fila salva estava ilegível e foi ignorada.")]
         msgs: list[str] = []
         for entry in raw:
             try:
@@ -108,10 +109,10 @@ class InstallQueue:
                     raise ValueError("cover")
                 src = Source.from_dict(entry["source"])
             except (ValueError, KeyError, TypeError, AttributeError):
-                msgs.append("Um item da fila estava danificado e foi ignorado.")
+                msgs.append(_("Um item da fila estava danificado e foi ignorado."))
                 continue
             if not Path(src.root).exists():
-                msgs.append(f"{name} saiu da fila: a pasta não existe mais.")
+                msgs.append(_("{name} saiu da fila: a pasta não existe mais.").format(name=name))
                 continue
             if cover and not (Path(cover).exists() and _inside(Path(cover), art_dir)):
                 cover = None

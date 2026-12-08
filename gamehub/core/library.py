@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Iterator, Literal
+from gamehub.i18n import _
 
 
 @dataclass
@@ -148,7 +149,7 @@ class Library:
             aside = self.path.with_name(f"{self.path.name}.corrupt-{stamp}")
             os.replace(self.path, aside)
             self.meta, self._games = {}, {}
-            return f"A biblioteca estava corrompida e foi recriada (cópia em {aside.name})."
+            return _("A biblioteca estava corrompida e foi recriada (cópia em {name}).").format(name=aside.name)
 
     @contextmanager
     def _locked(self) -> Iterator[None]:

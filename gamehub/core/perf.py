@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from gamehub.core.bottles import Bottles
+from gamehub.i18n import _
 
 WANTED_ENV = {"WINE_LARGE_ADDRESS_AWARE": "1"}
 
@@ -48,10 +49,10 @@ def main() -> int:
 
     try:
         changed = apply(Bottles(load_config()))
-        print("Garrafa ajustada para desempenho máximo." if changed
-              else "Garrafa já estava no desempenho máximo.")
+        print(_("Garrafa ajustada para desempenho máximo.") if changed
+              else _("Garrafa já estava no desempenho máximo."))
     except Exception as exc:  # setup must go on
-        print(f"Não consegui ajustar a garrafa: {exc}")
+        print(_("Não consegui ajustar a garrafa: {exc}").format(exc=exc))
     return 0
 
 

@@ -20,6 +20,7 @@ from typing import Callable
 
 from gamehub.config import Config
 from gamehub.core.library import Game
+from gamehub.i18n import N_, _
 
 log = logging.getLogger(__name__)
 
@@ -33,15 +34,15 @@ DENY_EXT = {".exe", ".dll", ".sys", ".bat", ".cmd", ".com", ".scr", ".lnk", ".re
 OK_COMPRESSION = {zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2,
                   zipfile.ZIP_LZMA}
 KEEP_SYNC = 5
-NO_SAVE_MSG = ("Não achei a pasta de save deste jogo. Abra o jogo uma vez e salve, "
-               "depois tente de novo.")
+NO_SAVE_MSG = N_("Não achei a pasta de save deste jogo. Abra o jogo uma vez e salve, "
+                 "depois tente de novo.")
 
 
 class SaveImportError(OSError):
     """Copying failed after the backup was written."""
 
     def __init__(self, backup: Path):
-        super().__init__("Não deu para importar tudo. O backup do anterior está guardado.")
+        super().__init__(_("Não deu para importar tudo. O backup do anterior está guardado."))
         self.backup = backup
 
 
@@ -169,7 +170,7 @@ def _write_zip(dest: Path, entries: list[tuple[Path, str]], marker: str) -> int:
                 zf.write(src, arc)
         with zipfile.ZipFile(tmp) as zf:  # verify before it counts
             if zf.testzip() is not None or len(zf.namelist()) != len(entries) + 1:
-                raise OSError("O backup ficou corrompido")
+                raise OSError(_("O backup ficou corrompido"))
         os.replace(tmp, dest)
     finally:
         tmp.unlink(missing_ok=True)
@@ -193,11 +194,11 @@ def _members(zf: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
     out = []
     for info in zf.infolist():
         if _unsafe(info):
-            raise ValueError(f"Arquivo de save inválido: {info.filename}")
+            raise ValueError(_("Arquivo de save inválido: {name}").format(name=info.filename))
         if info.is_dir():
             continue
         if info.flag_bits & 0x1 or info.compress_type not in OK_COMPRESSION:
-            raise ValueError("Zip protegido por senha ou formato não suportado")
+            raise ValueError(_("Zip protegido por senha ou formato não suportado"))
         out.append(info)
     return out
 
@@ -205,9 +206,9 @@ def _members(zf: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
 def _check_parts(parts) -> None:
     for part in parts:
         if part.casefold() in DENY_PARTS:
-            raise ValueError(f"Arquivo de save inválido: {'/'.join(parts)}")
+            raise ValueError(_("Arquivo de save inválido: {name}").format(name="/".join(parts)))
     if Path(parts[-1]).suffix.casefold() in DENY_EXT:
-        raise ValueError(f"Arquivo de save inválido: {'/'.join(parts)}")
+        raise ValueError(_("Arquivo de save inválido: {name}").format(name="/".join(parts)))
 
 
 def _case_path(root: Path, parts) -> Path:
@@ -278,20 +279,20 @@ def _commit(items: list[tuple[Path, Callable]], valid: Callable[[Path], bool],
             mismatch: str | None = None,
             prune_dirs: list[Path] | None = None) -> tuple[Path, int]:
     """items: (destination, copy(dest)). Validates all, backs up, then copies."""
-    for dest, _ in items:
+    for dest, _copy in items:
         if not valid(dest):
             if mismatch:
-                raise ValueError(f"Este backup é de outro jogo: {mismatch}")
+                raise ValueError(_("Este backup é de outro jogo: {name}").format(name=mismatch))
             if not allowed:
-                raise ValueError(NO_SAVE_MSG)
-            raise ValueError("Esse arquivo não cabe nas pastas de save deste jogo")
+                raise ValueError(_(NO_SAVE_MSG))
+            raise ValueError(_("Esse arquivo não cabe nas pastas de save deste jogo"))
     backup = _backup(allowed, drive_c, Path(backup_dir), game)
     try:
         for dest, copy in items:
             dest.parent.mkdir(parents=True, exist_ok=True)
             copy(dest)
         if prune_dirs:
-            _prune(prune_dirs, {_rel(d, drive_c).casefold() for d, _ in items}, drive_c)
+            _prune(prune_dirs, {_rel(d, drive_c).casefold() for d, _copy in items}, drive_c)
     except Exception as exc:
         raise SaveImportError(backup) from exc
     return backup, len(items)
@@ -327,7 +328,7 @@ def real_user(drive_c: Path) -> Path:
     except OSError:
         users = []
     if len(users) != 1:
-        raise ValueError("Não consegui identificar o usuário do Wine da garrafa")
+        raise ValueError(_("Não consegui identificar o usuário do Wine da garrafa"))
     return _lex(users[0])
 
 
@@ -445,7 +446,7 @@ def _import_hub(src: Path, drive_c: Path, backup_dir: Path, allowed: list[Path],
             parts = PurePosixPath(info.filename.replace("\\", "/")).parts
             if parts[0].casefold() == "users":
                 if len(parts) < 3:
-                    raise ValueError(f"Arquivo de save inválido: {info.filename}")
+                    raise ValueError(_("Arquivo de save inválido: {name}").format(name=info.filename))
                 parts = ("users", _user_name(drive_c, parts[1]), *parts[2:])
                 user = Path(drive_c) / "users" / parts[1]
             _check_parts(parts)
@@ -477,7 +478,7 @@ def import_any(src, game: Game, cfg: Config, backup_dir: Path,
         one_src = Path(src[0] if isinstance(src, (list, tuple)) else src)
         if isinstance(src, (list, tuple)) and len(src) != 1 or not one_src.resolve().is_relative_to(
                 backup_dir_for(game, cfg).resolve()):
-            raise ValueError("Só dá para restaurar um backup guardado pelo Game Hub")
+            raise ValueError(_("Só dá para restaurar um backup guardado pelo Game Hub"))
     srcs = [Path(x) for x in (src if isinstance(src, (list, tuple)) else [src])]
     allowed = guess_save_dirs(game, cfg)
     one = srcs[0]
@@ -485,9 +486,9 @@ def import_any(src, game: Game, cfg: Config, backup_dir: Path,
             and _read_marker(one) is not None:
         return _import_hub(one, cfg.drive_c, Path(backup_dir), allowed, game, exact)
     if exact:
-        raise ValueError("Só dá para restaurar um backup guardado pelo Game Hub")
+        raise ValueError(_("Só dá para restaurar um backup guardado pelo Game Hub"))
     if not allowed:
-        raise ValueError(NO_SAVE_MSG)
+        raise ValueError(_(NO_SAVE_MSG))
     target = allowed[0]
     items: list[tuple[Path, Callable]] = []
     zf = None
@@ -497,9 +498,9 @@ def import_any(src, game: Game, cfg: Config, backup_dir: Path,
             infos = [(i, PurePosixPath(i.filename.replace("\\", "/")))
                      for i in _members(zf)]
             infos = [(i, p) for i, p in infos if not _is_junk(p.parts)]
-            tops = {p.parts[0] for _, p in infos}
+            tops = {p.parts[0] for _i, p in infos}
             strip = 0
-            if len(tops) == 1 and all(len(p.parts) > 1 for _, p in infos):
+            if len(tops) == 1 and all(len(p.parts) > 1 for _i, p in infos):
                 top = next(iter(tops)).casefold()
                 if not any(d.name.casefold() == top for d in _subdirs(target)):
                     strip = 1
@@ -515,7 +516,7 @@ def import_any(src, game: Game, cfg: Config, backup_dir: Path,
         else:
             for f in srcs:
                 if not f.is_file():
-                    raise ValueError("Não achei o arquivo escolhido.")
+                    raise ValueError(_("Não achei o arquivo escolhido."))
                 _check_parts((f.name,))
                 items.append((_case_path(target, (f.name,)), _file_copier(f)))
         return _commit(items, lambda d: _valid_dest(d, allowed), allowed, cfg.drive_c,

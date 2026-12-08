@@ -11,6 +11,7 @@ import yaml
 
 from gamehub.config import Config
 from gamehub.core.components import parse_runner_list
+from gamehub.i18n import _
 
 CLI = ["flatpak", "run", "--command=bottles-cli", "com.usebottles.bottles"]
 
@@ -150,13 +151,13 @@ class Bottles:
         try:
             script = self._stage_script()
         except OSError as exc:
-            raise BottlesError(f"não deu para preparar o instalador: {exc}") from exc
+            raise BottlesError(_("não deu para preparar o instalador: {exc}").format(exc=exc)) from exc
         argv = ["flatpak", "run", "--command=python3", "com.usebottles.bottles",
                 str(script), self.cfg.bottle, dep]
         res = (runner or _long_run)(argv)
         if res.returncode != 0:
             lines = (res.stderr or res.stdout or "").strip().splitlines()
-            raise BottlesError(lines[-1].strip() if lines else f"falhou ({res.returncode})")
+            raise BottlesError(lines[-1].strip() if lines else _("falhou ({code})").format(code=res.returncode))
 
     def programs(self) -> dict[str, dict]:
         return dict(self._load().get("External_Programs") or {})
