@@ -17,7 +17,7 @@ Version: $VERSION
 Architecture: all
 Maintainer: MerigoDavi <https://github.com/MerigoDavi/game-hub>
 Depends: python3 (>= 3.10), python3-gi, python3-yaml, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.5), flatpak
-Recommends: libnotify-bin, x11-xserver-utils, gir1.2-manette-0.2
+Recommends: libnotify-bin, x11-xserver-utils, gir1.2-manette-0.2, gamemode
 Section: games
 Priority: optional
 Homepage: https://github.com/MerigoDavi/game-hub

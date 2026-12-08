@@ -10,10 +10,69 @@ Windows com o mínimo de cliques. Por baixo ele usa o [Bottles](https://usebottl
   quando possível (Inno Setup e afins).
 - Capa automática, atalho no menu de aplicativos, escolha de monitor (jogos Unity),
   botão **Forçar abrir** para quando um jogo travar, e desinstalação completa.
+- A fila de instalação é lembrada: se você fechar o hub, ela continua na próxima abertura.
+  Dá para **cancelar** a instalação em andamento; a cópia temporária e a pasta parcial são limpas.
+- Se o jogo fecha logo ao abrir, o hub mostra um **diagnóstico** com dicas tiradas dos logs.
+- Tempo jogado e "jogado por último" em cada jogo; ordene por Recentes, Nome ou Tempo jogado.
+- Busca, favoritos e categorias fixas (Jogando, Quero jogar, Terminados).
+- Tamanho de cada jogo e total em disco, com aviso antes de instalar sem espaço.
+- Disponível em português e em inglês (o idioma segue o do sistema).
+
+## Desempenho máximo
+
+Todo jogo roda com o máximo do seu hardware. Ao preparar a garrafa, o hub liga: GameMode,
+GPU dedicada (em notebooks híbridos), DXVK, VKD3D, sincronização `ntsync` (se o sistema tiver;
+senão `fsync`) e `WINE_LARGE_ADDRESS_AWARE=1`. Numa garrafa que já existe, só entra o que
+falta: nada que você ligou é desligado, e o `bottle.yml` original fica guardado em
+`bottle.yml.gamehub.bak`. Com o jogo aberto, o hub também pede o perfil de energia
+"desempenho" ao sistema e solta ao fechar. Nenhum limite de CPU ou memória é aplicado.
+
+## Propriedades do jogo
+
+No menu do jogo, **Propriedades** permite ajustar só aquele jogo:
+
+- GameMode, GPU dedicada, DXVK, VKD3D e FSR;
+- variáveis de ambiente e argumentos de linha de comando;
+- **Jogar offline** (o jogo abre sem acesso à internet);
+- **Mostrar FPS (MangoHud)**: instala a extensão do Flatpak se faltar.
+
+## Preferências da garrafa
+
+No menu principal, **Preferências da garrafa** reúne o que vale para todos os jogos:
+
+- **Versão do Wine** (runner). Trocar afeta todos os jogos da garrafa;
+- **Dependências** comuns (Visual C++, .NET, DirectX, fontes) com um botão;
+- **Pasta de backup dos saves** (veja abaixo);
+- chaves opcionais do **SteamGridDB** (capas) e da **API Steam** (conquistas);
+- **Atualizações**: o hub confere a Release mais nova do GitHub uma vez por dia e avisa.
+  Dá para desligar.
+
+## Saves
+
+Em cada jogo: **Exportar saves** gera um `.zip`. **Importar** aceita esse `.zip`, uma pasta ou
+arquivos soltos (um save baixado, ou vindo de outro PC) e coloca tudo na pasta de save do jogo.
+É possível **restaurar** o backup anterior. Se você escolher uma **pasta de backup**, os saves
+são copiados para lá toda vez que o jogo fecha (serve para sincronizar com Syncthing,
+Nextcloud etc.). Ao apagar um jogo, apagar os saves é opcional.
+
+## Capas
+
+Troque a capa por um arquivo (**Trocar capa…**) ou busque de novo (**Buscar capa de novo**).
+Com uma chave do SteamGridDB nas Preferências da garrafa, as capas vêm de lá.
+
+## Conquistas
+
+Lista no estilo Steam: ícone, nome, descrição, data e % global. O card mostra o progresso
+("12/40") e o hub avisa na hora em que uma conquista é desbloqueada. Ele lê os arquivos que
+os próprios jogos ou emuladores de Steam gravam na garrafa (Goldberg/GSE `achievements.json`,
+CODEX/RUNE `achievements.ini`). É só leitura: o hub nunca desbloqueia nem altera conquistas.
+Nome, descrição e ícones vêm da página pública da Steam; a chave da API Steam (opcional)
+traz o esquema completo. Jogos que não gravam esses arquivos aparecem como "Sem conquistas".
 
 ## Distros suportadas
 
-Qualquer distro com **GTK 4.10+**, **libadwaita 1.5+**, **Python 3.10+** e **Flatpak**:
+Qualquer distro com **GTK 4.10+**, **libadwaita 1.5+**, **Python 3.10+** e **Flatpak**
+(opcionais: **libmanette**, para o modo sofá; **GameMode**, recomendado):
 
 - Ubuntu 24.04+, Linux Mint 22+, Pop!_OS 24.04+, Debian 13+
 - Fedora 40+, Arch / Manjaro / EndeavourOS, openSUSE Tumbleweed
@@ -27,7 +86,7 @@ Windows e macOS não são suportados.
 
 Baixe o arquivo da sua distro na página de
 [**Releases**](https://github.com/MerigoDavi/game-hub/releases/latest) e instale.
-As dependências vêm junto.
+As dependências vêm junto (libmanette e GameMode entram como recomendadas).
 
 | Distro | Arquivo | Como instalar |
 |---|---|---|
@@ -55,10 +114,10 @@ Detalhes para quem mantém: [docs/PACKAGING.md](docs/PACKAGING.md).
 
    | Distro | Comando |
    |---|---|
-   | Ubuntu / Mint / Debian | `sudo apt install python3-gi python3-yaml gir1.2-gtk-4.0 gir1.2-adw-1 flatpak libnotify-bin x11-xserver-utils gir1.2-manette-0.2` |
-   | Fedora | `sudo dnf install python3-gobject python3-pyyaml gtk4 libadwaita flatpak libnotify xrandr libmanette` |
-   | Arch / Manjaro | `sudo pacman -S --needed python-gobject python-yaml gtk4 libadwaita flatpak libnotify xorg-xrandr libmanette` |
-   | openSUSE | `sudo zypper install python3-gobject python3-PyYAML typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 flatpak libnotify-tools xrandr typelib-1_0-Manette-0_2` |
+   | Ubuntu / Mint / Debian | `sudo apt install python3-gi python3-yaml gir1.2-gtk-4.0 gir1.2-adw-1 flatpak libnotify-bin x11-xserver-utils gir1.2-manette-0.2 gamemode` |
+   | Fedora | `sudo dnf install python3-gobject python3-pyyaml gtk4 libadwaita flatpak libnotify xrandr libmanette gamemode` |
+   | Arch / Manjaro | `sudo pacman -S --needed python-gobject python-yaml gtk4 libadwaita flatpak libnotify xorg-xrandr libmanette gamemode` |
+   | openSUSE | `sudo zypper install python3-gobject python3-PyYAML typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 flatpak libnotify-tools xrandr typelib-1_0-Manette-0_2 gamemode` |
 
 2. Baixe e rode o instalador (não precisa de root):
 
@@ -103,19 +162,25 @@ deixe terminar a configuração inicial e tente de novo.
 { "bottle": "OutraGarrafa" }
 ```
 
+Chaves do SteamGridDB e da Steam (`steamgriddb_key`, `steam_api_key`) também podem ir
+aqui, mas é mais fácil pelas Preferências da garrafa.
 Biblioteca e capas ficam em `~/.local/share/game-hub/`.
 
 ## Desenvolvimento
 
 ```bash
 python3 -m pytest -q                       # testes
+make mo                                    # compila as traduções (precisa do gettext)
+python3 tools/check_i18n.py                # confere as traduções (--update atualiza o .pot)
 packaging/debian/build-deb.sh              # gera o .deb
 make dist                                  # tarball usado pelo .rpm
+packaging/test-packages.sh                 # instala cada pacote num contêiner (podman)
 ```
 
 Uma tag `vX.Y.Z` enviada ao GitHub gera os pacotes `.deb`, `.rpm` e Arch e publica
-uma Release automaticamente (veja `.github/workflows/ci.yml`). Lembre de atualizar a
-versão em `pyproject.toml`, `packaging/rpm/game-hub.spec` e `packaging/arch/PKGBUILD`.
+uma Release automaticamente (veja `.github/workflows/ci.yml`). Para uma versão nova,
+atualize: `pyproject.toml`, `gamehub/__init__.py`, `packaging/rpm/game-hub.spec`,
+`packaging/arch/PKGBUILD`, `packaging/aur/PKGBUILD` e `debian/changelog`.
 
 ## Licença
 
