@@ -1,0 +1,14 @@
+#!/usr/bin/make -f
+%:
+	dh $@
+
+override_dh_auto_build:
+
+override_dh_auto_test:
+
+override_dh_auto_install:
+	$(MAKE) install DESTDIR=$(CURDIR)/debian/game-hub PREFIX=/usr
+	mkdir -p $(CURDIR)/debian/game-hub/usr/share/doc/game-hub
+	mv $(CURDIR)/debian/game-hub/usr/share/licenses/game-hub/LICENSE \
+		$(CURDIR)/debian/game-hub/usr/share/doc/game-hub/copyright
+	rm -rf $(CURDIR)/debian/game-hub/usr/share/licenses

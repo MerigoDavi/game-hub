@@ -43,6 +43,12 @@ Depois, abra o **Game Hub** pelo menu de aplicativos. Na primeira vez ele mostra
 **"Preparar"**: clique e ele instala o Bottles (Flathub), cria a garrafa **"Jogos"** e
 libera a pasta `~/Games/Instaladores`. Leva alguns minutos, só na primeira vez.
 
+### Repositórios
+
+AUR (Arch), Copr (Fedora/openSUSE) e PPA (Ubuntu) estão preparados, mas ainda
+não foram publicados. Por enquanto, use os arquivos da página de Releases.
+Detalhes para quem mantém: [docs/PACKAGING.md](docs/PACKAGING.md).
+
 ### Opção 2: direto do código (qualquer distro)
 
 1. Instale as dependências:

@@ -16,3 +16,5 @@ def test_versions_agree():
     assert _grep("pyproject.toml", r'^version = "(.*)"') == __version__
     assert _grep("packaging/rpm/game-hub.spec", r"^Version:\s*(\S+)") == __version__
     assert _grep("packaging/arch/PKGBUILD", r"^pkgver=(\S+)") == __version__
+    assert _grep("packaging/aur/PKGBUILD", r"^pkgver=(\S+)") == __version__
+    assert _grep("debian/changelog", r"^game-hub \(([0-9.]+)-\d+\)") == __version__

@@ -62,6 +62,46 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: arch, path: "*.pkg.tar.zst" }
 
+  debsrc:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y debhelper devscripts make
+          dpkg-buildpackage -us -uc -b
+
+  aur:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release]
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    env:
+      AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+    steps:
+      - if: ${{ env.AUR_SSH_KEY == '' }}
+        run: echo "AUR_SSH_KEY ausente; pulando."
+      - if: ${{ env.AUR_SSH_KEY != '' }}
+        run: pacman -Syu --noconfirm git openssh base-devel curl
+      - if: ${{ env.AUR_SSH_KEY != '' }}
+        uses: actions/checkout@v4
+      - if: ${{ env.AUR_SSH_KEY != '' }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          echo "$AUR_SSH_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/aur"
+          useradd -m builder && chown -R builder "$PWD"
+          su builder -c "packaging/aur/update-aur.sh '${GITHUB_REF_NAME}'"
+          git clone ssh://aur@aur.archlinux.org/game-hub.git /tmp/aur
+          cp packaging/aur/PKGBUILD packaging/aur/.SRCINFO /tmp/aur/
+          cd /tmp/aur
+          git config user.name "game-hub CI" && git config user.email "ci@users.noreply.github.com"
+          git add PKGBUILD .SRCINFO
+          git diff --cached --quiet || { git commit -m "Update to ${GITHUB_REF_NAME}" && git push; }
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [deb, rpm, arch]

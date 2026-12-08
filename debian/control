@@ -1,0 +1,16 @@
+Source: game-hub
+Section: games
+Priority: optional
+Maintainer: davi.ferreira <davi.ferreira@sou.inteli.edu.br>
+Build-Depends: debhelper-compat (= 13), make
+Standards-Version: 4.6.2
+Homepage: https://github.com/MerigoDavi/game-hub
+Rules-Requires-Root: no
+
+Package: game-hub
+Architecture: all
+Depends: ${misc:Depends}, python3 (>= 3.10), python3-gi, python3-yaml, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.5), flatpak
+Recommends: libnotify-bin, x11-xserver-utils, gir1.2-manette-0.2
+Description: Instale e jogue jogos de Windows com poucos cliques
+ Aplicativo GTK4/libadwaita que instala, abre e desinstala jogos de Windows
+ usando o Bottles (Wine) por baixo.
