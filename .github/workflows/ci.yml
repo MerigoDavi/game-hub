@@ -82,7 +82,7 @@ jobs:
       AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
     steps:
       - if: ${{ env.AUR_SSH_KEY == '' }}
-        run: echo "AUR_SSH_KEY ausente; pulando."
+        run: echo "AUR_SSH_KEY not set; skipping."
       - if: ${{ env.AUR_SSH_KEY != '' }}
         run: pacman -Syu --noconfirm git openssh base-devel curl
       - if: ${{ env.AUR_SSH_KEY != '' }}
@@ -108,10 +108,21 @@ jobs:
     needs: [deb, rpm, arch]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with: { path: src }
       - uses: actions/download-artifact@v4
-        with: { merge-multiple: true }
+        with: { merge-multiple: true, path: dist }
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # title and notes come from the "## vX.Y.Z — Name" section of CHANGELOG.md
+          heading="$(grep -m1 "^## ${GITHUB_REF_NAME} " src/CHANGELOG.md || true)"
+          name="${heading#*— }"
+          [ -n "$heading" ] && [ "$name" != "$heading" ] || name=""
+          awk -v tag="$GITHUB_REF_NAME" '
+            $0 ~ "^## " { on = ($2 == tag); next }
+            on' src/CHANGELOG.md > notes.md
+          title="Game Hub ${GITHUB_REF_NAME}${name:+ — $name}"
+          if [ -s notes.md ]; then notes=(--notes-file notes.md); else notes=(--generate-notes); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --title "Game Hub $GITHUB_REF_NAME" --generate-notes *.deb *.rpm *.pkg.tar.zst
+            --title "$title" "${notes[@]}" dist/*.deb dist/*.rpm dist/*.pkg.tar.zst

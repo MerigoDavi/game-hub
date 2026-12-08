@@ -1,135 +1,44 @@
 # Game Hub
 
-Aplicativo para Linux (GTK4 + libadwaita) que instala, abre e desinstala jogos de
-Windows com o mínimo de cliques. Por baixo ele usa o [Bottles](https://usebottles.com)
-(Wine), mas no dia a dia você não precisa abrir o terminal nem o Bottles.
+Install and play Windows games on Linux in a few clicks. Game Hub is a GTK4 + libadwaita
+app that installs, launches and uninstalls Windows games. It runs them through
+[Bottles](https://usebottles.com) (Wine), but day to day you never need the terminal or the
+Bottles window. Drop a game folder or a `setup.exe` on the window and press **Play**.
 
-- Arraste a pasta ou o instalador (`setup.exe`) de um jogo para a janela, ou clique em **+**.
-  Dá para colocar vários de uma vez: eles entram numa fila e são instalados um por vez.
-- Jogos portáteis (só uma pasta com o `.exe`) são copiados; instaladores rodam sozinhos
-  quando possível (Inno Setup e afins).
-- Capa automática, atalho no menu de aplicativos, escolha de monitor (jogos Unity),
-  botão **Forçar abrir** para quando um jogo travar, e desinstalação completa.
-- A fila de instalação é lembrada: se você fechar o hub, ela continua na próxima abertura.
-  Dá para **cancelar** a instalação em andamento; a cópia temporária e a pasta parcial são limpas.
-- Se o jogo fecha logo ao abrir, o hub mostra um **diagnóstico** com dicas tiradas dos logs.
-- Tempo jogado e "jogado por último" em cada jogo; ordene por Recentes, Nome ou Tempo jogado.
-- Busca, favoritos e categorias fixas (Jogando, Quero jogar, Terminados).
-- Quatro visualizações, com botões no topo (Ctrl+1 a Ctrl+4): **Prateleira**, **Grade**
-  de capas grandes, **Grade compacta** e **Lista** no estilo Steam.
-- **Roleta**: sorteia um jogo numa roleta de capas, filtrando por marcação
-  (por exemplo, só os não terminados).
-- Tamanho de cada jogo e total em disco, com aviso antes de instalar sem espaço.
-- Disponível em português e em inglês (o idioma segue o do sistema).
+## Installation
 
-## Desempenho máximo
+### Option 1: your distro's package (recommended)
 
-Todo jogo roda com o máximo do seu hardware. Ao preparar a garrafa, o hub liga: GameMode,
-GPU dedicada (em notebooks híbridos), DXVK, VKD3D, sincronização `ntsync` (se o sistema tiver;
-senão `fsync`) e `WINE_LARGE_ADDRESS_AWARE=1`. Numa garrafa que já existe, só entra o que
-falta: nada que você ligou é desligado, e o `bottle.yml` original fica guardado em
-`bottle.yml.gamehub.bak`. Com o jogo aberto, o hub também pede o perfil de energia
-"desempenho" ao sistema e solta ao fechar. Nenhum limite de CPU ou memória é aplicado.
+Download the file for your distro from the
+[**Releases**](https://github.com/MerigoDavi/game-hub/releases/latest) page and install it.
+Dependencies come along (libmanette and GameMode are pulled in as recommended).
 
-## Propriedades do jogo
-
-No menu do jogo, **Propriedades** permite ajustar só aquele jogo:
-
-- GameMode, GPU dedicada, DXVK, VKD3D e FSR;
-- variáveis de ambiente e argumentos de linha de comando;
-- **Jogar offline** (o jogo abre sem acesso à internet);
-- **Mostrar FPS (MangoHud)**: instala a extensão do Flatpak se faltar.
-
-## Preferências da garrafa
-
-No menu principal, **Preferências da garrafa** reúne o que vale para todos os jogos:
-
-- **Versão do Wine** (runner). Trocar afeta todos os jogos da garrafa;
-- **Dependências** comuns (Visual C++, .NET, DirectX, fontes) com um botão;
-- **Pasta de backup dos saves** (veja abaixo);
-- chaves opcionais do **SteamGridDB** (capas) e da **API Steam** (conquistas);
-- **Atualizações**: o hub confere a Release mais nova do GitHub uma vez por dia e avisa.
-  Dá para desligar.
-
-## Saves
-
-Em cada jogo: **Exportar saves** gera um `.zip`. **Importar** aceita esse `.zip`, uma pasta ou
-arquivos soltos (um save baixado, ou vindo de outro PC) e coloca tudo na pasta de save do jogo.
-É possível **restaurar** o backup anterior. Se você escolher uma **pasta de backup**, os saves
-são copiados para lá toda vez que o jogo fecha (serve para sincronizar com Syncthing,
-Nextcloud etc.). Ao apagar um jogo, apagar os saves é opcional.
-
-## Capas
-
-Troque a capa por um arquivo (**Trocar capa…**) ou busque de novo (**Buscar capa de novo**).
-Com uma chave do SteamGridDB nas Preferências da garrafa, as capas vêm de lá.
-
-## Conquistas
-
-Botão **Conquistas** no destaque do jogo, com a contagem ("2/50"), uma barra de progresso
-e a imagem da última conquista. A tela de conquistas tem lista ou grade de imagens, filtro
-(todas / desbloqueadas / bloqueadas), selo de raridade pela % global e um botão para revelar
-as descrições secretas. O hub avisa na hora em que uma conquista é desbloqueada.
-
-Ele lê os arquivos que os próprios jogos ou emuladores de Steam gravam (Goldberg/GSE
-`achievements.json` e `steam_settings/`, CODEX/RUNE `achievements.ini`,
-`SteamData/user_stats.ini`). Quando o jogo traz a lista completa com imagens em
-`steam_settings/`, o total e as imagens aparecem na hora, sem internet; senão, nome,
-descrição e ícones vêm da página pública da Steam (a chave da API Steam é opcional).
-É só leitura: o hub nunca desbloqueia nem altera conquistas. Cópias sem sistema de
-conquistas não mostram o botão.
-
-## Distros suportadas
-
-Qualquer distro com **GTK 4.10+**, **libadwaita 1.5+**, **Python 3.10+** e **Flatpak**
-(opcionais: **libmanette**, para o modo sofá; **GameMode**, recomendado):
-
-- Ubuntu 24.04+, Linux Mint 22+, Pop!_OS 24.04+, Debian 13+
-- Fedora 40+, Arch / Manjaro / EndeavourOS, openSUSE Tumbleweed
-
-Ubuntu 22.04 e Debian 12 são antigos demais (a libadwaita deles é a 1.1/1.2).
-Windows e macOS não são suportados.
-
-## Instalação
-
-### Opção 1: pacote da sua distro (recomendado)
-
-Baixe o arquivo da sua distro na página de
-[**Releases**](https://github.com/MerigoDavi/game-hub/releases/latest) e instale.
-As dependências vêm junto (libmanette e GameMode entram como recomendadas).
-
-| Distro | Arquivo | Como instalar |
+| Distro | File | How to install |
 |---|---|---|
-| Ubuntu / Mint / Pop!_OS / Debian | `game-hub_X.Y.Z_all.deb` | `sudo apt install ./game-hub_*_all.deb` (ou dois cliques no arquivo) |
+| Ubuntu / Mint / Pop!_OS / Debian | `game-hub_X.Y.Z_all.deb` | `sudo apt install ./game-hub_*_all.deb` (or double-click the file) |
 | Fedora | `game-hub-X.Y.Z-1.*.noarch.rpm` | `sudo dnf install ./game-hub-*.noarch.rpm` |
 | openSUSE Tumbleweed | `game-hub-X.Y.Z-1.*.noarch.rpm` | `sudo zypper install --allow-unsigned-rpm ./game-hub-*.noarch.rpm` |
 | Arch / Manjaro / EndeavourOS | `game-hub-X.Y.Z-1-any.pkg.tar.zst` | `sudo pacman -U ./game-hub-*-any.pkg.tar.zst` |
 
-No Arch também dá para compilar com o [`PKGBUILD`](packaging/arch/PKGBUILD):
-`makepkg -si` dentro de `packaging/arch/`.
+On Arch you can also build from the [`PKGBUILD`](packaging/arch/PKGBUILD): run `makepkg -si`
+inside `packaging/arch/`.
 
-Depois, abra o **Game Hub** pelo menu de aplicativos. Na primeira vez ele mostra
-**"Preparar"**: clique e ele instala o Bottles (Flathub), cria a garrafa **"Jogos"** e
-libera a pasta `~/Games/Instaladores`. Leva alguns minutos, só na primeira vez.
+Then open **Game Hub** from your app menu. The first time it shows **Set up**: click it and
+it installs Bottles (Flathub), creates the **"Jogos"** bottle and opens up the
+`~/Games/Instaladores` folder to it. This takes a few minutes, once.
 
-### Repositórios
+### Option 2: from source (any distro)
 
-AUR (Arch), Copr (Fedora/openSUSE) e PPA (Ubuntu) estão preparados, mas ainda
-não foram publicados. Por enquanto, use os arquivos da página de Releases.
-Detalhes para quem mantém: [docs/PACKAGING.md](docs/PACKAGING.md).
+1. Install the dependencies:
 
-### Opção 2: direto do código (qualquer distro)
-
-1. Instale as dependências:
-
-   | Distro | Comando |
+   | Distro | Command |
    |---|---|
    | Ubuntu / Mint / Debian | `sudo apt install python3-gi python3-yaml gir1.2-gtk-4.0 gir1.2-adw-1 flatpak libnotify-bin x11-xserver-utils gir1.2-manette-0.2 gamemode` |
    | Fedora | `sudo dnf install python3-gobject python3-pyyaml gtk4 libadwaita flatpak libnotify xrandr libmanette gamemode` |
    | Arch / Manjaro | `sudo pacman -S --needed python-gobject python-yaml gtk4 libadwaita flatpak libnotify xorg-xrandr libmanette gamemode` |
    | openSUSE | `sudo zypper install python3-gobject python3-PyYAML typelib-1_0-Gtk-4_0 typelib-1_0-Adw-1 flatpak libnotify-tools xrandr typelib-1_0-Manette-0_2 gamemode` |
 
-2. Baixe e rode o instalador (não precisa de root):
+2. Clone and run the installer (no root needed):
 
    ```bash
    git clone https://github.com/MerigoDavi/game-hub.git
@@ -137,61 +46,155 @@ Detalhes para quem mantém: [docs/PACKAGING.md](docs/PACKAGING.md).
    ./install.sh
    ```
 
-   Ele confere as dependências, faz a mesma preparação do botão "Preparar" e cria o
-   atalho **Game Hub** no menu. Para atualizar: `git pull` e reabra o hub.
+   It checks the dependencies, does the same setup as the **Set up** button and adds
+   **Game Hub** to your app menu. To update: `git pull` and reopen the hub.
 
-### O que a preparação faz
+### Supported distros
 
-- Instala o Bottles pelo Flathub, se você ainda não tiver.
-- Cria a garrafa **"Jogos"** (ambiente de jogos) com sites bloqueados (alguns instaladores
-  abrem páginas sozinhos) e controles de PS4/PS5 reconhecidos como controle padrão.
-  Uma garrafa que já existe nunca é alterada.
-- Libera a pasta `~/Games/Instaladores` (só leitura) para o Bottles.
+Any distro with **GTK 4.10+**, **libadwaita 1.5+**, **Python 3.10+** and **Flatpak**
+(optional: **libmanette** for couch mode; **GameMode**, recommended):
 
-Se a criação da garrafa falhar num Bottles recém-instalado, abra o Bottles uma vez,
-deixe terminar a configuração inicial e tente de novo.
+- Ubuntu 24.04+, Linux Mint 22+, Pop!_OS 24.04+, Debian 13+
+- Fedora 40+, Arch / Manjaro / EndeavourOS, openSUSE Tumbleweed
 
-## Dicas
+Ubuntu 22.04 and Debian 12 are too old (their libadwaita is 1.1/1.2).
+Windows and macOS are not supported.
 
-- **Controle:** controles de Xbox, PS4 e PS5 conectados (USB ou Bluetooth) funcionam
-  como controle padrão nos jogos.
-- **Modo sofá:** o botão de tela cheia (ou **F11**, ou **Start** no controle) deixa a tela
-  cheia, com capas maiores. Direcionais ou analógico esquerdo movem, **A** abre, **B** volta.
-  Precisa da **libmanette** (opcional; o menu tem **Testar controle**). Com um jogo aberto,
-  o controle é só do jogo.
-- **Jogo travou / "não acontece nada" ao clicar em Jogar:** use **Forçar abrir**, que fecha
-  os jogos abertos e abre de novo.
-- **Erro de CRC / Unarc no instalador:** no Bottles, troque o runner da garrafa para um
-  `sys-wine` ou outra versão do Wine e tente de novo.
+### What the setup does
 
-## Configuração (opcional)
+- Installs Bottles from Flathub, if you don't have it yet.
+- Creates the **"Jogos"** bottle (gaming environment), with websites blocked (some installers
+  open pages on their own) and PS4/PS5 controllers seen as a standard controller.
+  An existing bottle is never changed.
+- Gives Bottles read-only access to `~/Games/Instaladores`.
 
-`~/.config/game-hub/config.json` permite trocar os padrões, por exemplo:
+If creating the bottle fails on a freshly installed Bottles, open Bottles once, let it finish
+its first-run setup and try again.
+
+### Package repositories
+
+AUR (Arch), Copr (Fedora/openSUSE) and a PPA (Ubuntu) are prepared but not published yet.
+For now, use the files from the Releases page. Maintainer notes: [docs/PACKAGING.md](docs/PACKAGING.md).
+
+## Features
+
+- Drag a game folder or installer (`setup.exe`) onto the window, or click **+**. Several at
+  once go into a queue and install one by one; the queue survives closing the hub, and the
+  running install can be **cancelled** (temporary copies and partial folders are cleaned up).
+- Portable games (just a folder with the `.exe`) are copied; installers run unattended when
+  possible (Inno Setup and similar).
+- Automatic covers, app menu shortcut, monitor choice (Unity games), a **Force open** button
+  for when a game hangs, and complete uninstall.
+- If a game closes right after opening, the hub shows a **diagnosis** with hints from the logs.
+- Playtime and "last played" per game; sort by Recent, Name or Playtime.
+- Search, favorites and fixed categories (Playing, Want to play, Finished).
+- Four layouts, with buttons in the header bar (Ctrl+1 to Ctrl+4): **Shelf**, **Grid** of big
+  edge-to-edge covers, **Compact grid** and a Steam-like **List**.
+- **Roulette**: draws a game on a spinning reel of covers, filtered by tags
+  (for example, only unfinished games).
+- Size of each game and total on disk, with a warning before installing without enough space.
+- Available in Portuguese and English (follows the system language).
+
+### Maximum performance
+
+Every game runs with everything your hardware has. When preparing the bottle, the hub turns on
+GameMode, the dedicated GPU (on hybrid laptops), DXVK, VKD3D, `ntsync` synchronization (when
+the system has it; otherwise `fsync`) and `WINE_LARGE_ADDRESS_AWARE=1`. On an existing bottle
+it only adds what is missing: nothing you turned on is turned off, and the original
+`bottle.yml` is kept as `bottle.yml.gamehub.bak`. While a game runs, the hub also asks the
+system for the "performance" power profile and releases it on exit. No CPU or memory limit is
+ever applied.
+
+### Game properties
+
+In a game's menu, **Properties** tunes just that game:
+
+- GameMode, dedicated GPU, DXVK, VKD3D and FSR;
+- environment variables and command-line arguments;
+- **Play offline** (the game starts without internet access);
+- **Show FPS (MangoHud)**: installs the Flatpak extension if missing.
+
+### Bottle preferences
+
+In the main menu, **Bottle preferences** holds what applies to every game:
+
+- **Wine version** (runner). Changing it affects every game in the bottle;
+- common **Dependencies** (Visual C++, .NET, DirectX, fonts) in one click;
+- **Saves backup folder** (see below);
+- optional **SteamGridDB** (covers) and **Steam API** (achievements) keys;
+- **Updates**: the hub checks the newest GitHub Release once a day and tells you. Can be
+  turned off.
+
+### Saves
+
+For each game: **Export** creates a `.zip`. **Import** takes that `.zip`, a folder or loose
+files (a downloaded save, or one from another PC) and puts everything in the game's save
+folder. You can **restore** the previous backup. If you pick a **backup folder**, saves are
+copied there every time the game closes (handy for Syncthing, Nextcloud and the like).
+Deleting a game's saves on uninstall is optional.
+
+### Covers
+
+Replace a cover with a file (**Change cover…**) or fetch it again (**Look for the cover
+again**). With a SteamGridDB key in Bottle preferences, covers come from there.
+
+### Achievements
+
+An **Achievements** button in the game's hero shows the count ("2/50"), a progress bar and the
+picture of the latest unlock. The achievements screen has a list or a grid of pictures, a
+filter (all / unlocked / locked), rarity badges from the global percentage and a button to
+reveal secret descriptions. The hub notifies you the moment an achievement unlocks.
+
+It reads the files the games or Steam emulators write (Goldberg/GSE `achievements.json` and
+`steam_settings/`, CODEX/RUNE `achievements.ini`, `SteamData/user_stats.ini`). When the game
+ships the full list with pictures in `steam_settings/`, the total and pictures show up right
+away, offline; otherwise names, descriptions and icons come from the public Steam page (the
+Steam API key is optional). It is read-only: the hub never unlocks or changes achievements.
+Copies with no achievement system don't show the button.
+
+## Tips
+
+- **Controllers:** Xbox, PS4 and PS5 controllers (USB or Bluetooth) work as a standard
+  controller in games.
+- **Couch mode:** the fullscreen button (or **F11**, or **Start** on the controller) goes
+  fullscreen with bigger covers. D-pad or left stick moves, **A** opens, **B** goes back.
+  Needs **libmanette** (optional; the menu has **Test controller**). While a game runs, the
+  controller belongs to the game only.
+- **A game hangs / nothing happens on Play:** use **Force open**, which closes the running
+  games and opens it again.
+- **CRC / Unarc error in an installer:** in Bottles, switch the bottle's runner to a
+  `sys-wine` or another Wine version and try again.
+
+## Configuration (optional)
+
+`~/.config/game-hub/config.json` overrides the defaults, for example:
 
 ```json
-{ "bottle": "OutraGarrafa" }
+{ "bottle": "AnotherBottle" }
 ```
 
-Chaves do SteamGridDB e da Steam (`steamgriddb_key`, `steam_api_key`) também podem ir
-aqui, mas é mais fácil pelas Preferências da garrafa.
-Biblioteca e capas ficam em `~/.local/share/game-hub/`.
+SteamGridDB and Steam keys (`steamgriddb_key`, `steam_api_key`) can go here too, but Bottle
+preferences is easier. The library and covers live in `~/.local/share/game-hub/`.
 
-## Desenvolvimento
+## Development
 
 ```bash
-python3 -m pytest -q                       # testes
-make mo                                    # compila as traduções (precisa do gettext)
-python3 tools/check_i18n.py                # confere as traduções (--update atualiza o .pot)
-packaging/debian/build-deb.sh              # gera o .deb
-make dist                                  # tarball usado pelo .rpm
-packaging/test-packages.sh                 # instala cada pacote num contêiner (podman)
+python3 -m pytest -q                       # tests
+make mo                                    # compile translations (needs gettext)
+python3 tools/check_i18n.py                # check translations (--update refreshes the .pot)
+packaging/debian/build-deb.sh              # build the .deb
+make dist                                  # tarball used by the .rpm
+packaging/test-packages.sh                 # install each package in a container (podman)
 ```
 
-Uma tag `vX.Y.Z` enviada ao GitHub gera os pacotes `.deb`, `.rpm` e Arch e publica
-uma Release automaticamente (veja `.github/workflows/ci.yml`). Para uma versão nova,
-atualize: `pyproject.toml`, `gamehub/__init__.py`, `packaging/rpm/game-hub.spec`,
-`packaging/arch/PKGBUILD`, `packaging/aur/PKGBUILD` e `debian/changelog`.
+The UI's source strings are in Portuguese; `po/en.po` holds the English translation.
 
-## Licença
+Pushing a `vX.Y.Z` tag builds the `.deb`, `.rpm` and Arch packages and publishes a Release
+named after the matching entry in [CHANGELOG.md](CHANGELOG.md) (see
+`.github/workflows/ci.yml`). For a new version, add a `## vX.Y.Z — Name` section to the
+changelog and bump `pyproject.toml`, `gamehub/__init__.py`, `packaging/rpm/game-hub.spec`,
+`packaging/arch/PKGBUILD`, `packaging/aur/PKGBUILD` and `debian/changelog`.
+
+## License
 
 MIT

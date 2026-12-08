@@ -1,7 +1,7 @@
 Name:           game-hub
 Version:        0.3.0
 Release:        1%{?dist}
-Summary:        Instale e jogue jogos de Windows com poucos cliques
+Summary:        Install and play Windows games on Linux in a few clicks
 License:        MIT
 URL:            https://github.com/MerigoDavi/game-hub
 Source0:        game-hub-%{version}.tar.gz
@@ -22,8 +22,8 @@ Recommends:     (typelib-1_0-Manette-0_2 if openSUSE-release else libmanette)
 Recommends:     gamemode
 
 %description
-Aplicativo GTK4/libadwaita que instala, abre e desinstala jogos de Windows
-usando o Bottles (Wine) por baixo.
+GTK4/libadwaita app that installs, launches and uninstalls Windows games,
+using Bottles (Wine) under the hood.
 
 %prep
 %autosetup

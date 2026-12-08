@@ -2,15 +2,15 @@
 pkgname=game-hub
 pkgver=0.3.0
 pkgrel=1
-pkgdesc="Instale e jogue jogos de Windows com poucos cliques (GTK4 + Bottles)"
+pkgdesc="Install and play Windows games on Linux in a few clicks (GTK4 + Bottles)"
 arch=('any')
 url="https://github.com/MerigoDavi/game-hub"
 license=('MIT')
 depends=('python>=3.10' 'python-gobject' 'python-yaml' 'gtk4' 'libadwaita>=1.5' 'flatpak')
-optdepends=('libnotify: avisos fora do hub (Forçar abrir)'
-            'xorg-xrandr: escolha de monitor por jogo'
-            'libmanette: modo sofá e teste de controle'
-            'gamemode: mais desempenho nos jogos')
+optdepends=('libnotify: notices outside the hub (achievements, Force open)'
+            'xorg-xrandr: choose a monitor per game'
+            'libmanette: couch mode and controller test'
+            'gamemode: extra performance in games')
 makedepends=('make' 'gettext')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')  # update-aur.sh <version> fills the real hash

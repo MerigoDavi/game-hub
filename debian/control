@@ -11,6 +11,6 @@ Package: game-hub
 Architecture: all
 Depends: ${misc:Depends}, python3 (>= 3.10), python3-gi, python3-yaml, gir1.2-gtk-4.0, gir1.2-adw-1 (>= 1.5), flatpak
 Recommends: libnotify-bin, x11-xserver-utils, gir1.2-manette-0.2, gamemode
-Description: Instale e jogue jogos de Windows com poucos cliques
- Aplicativo GTK4/libadwaita que instala, abre e desinstala jogos de Windows
- usando o Bottles (Wine) por baixo.
+Description: Install and play Windows games on Linux in a few clicks
+ GTK4/libadwaita app that installs, launches and uninstalls Windows games,
+ using Bottles (Wine) under the hood.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Instala o Game Hub a partir do código-fonte, para o usuário atual (sem root).
-# Pode rodar de novo quando quiser: o que já estiver pronto é mantido.
+# Installs Game Hub from source for the current user (no root).
+# Safe to run again: whatever is already set up is kept.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,17 +11,17 @@ APP_ID="io.github.gamehub"
 
 bash "$REPO_DIR/gamehub/setup.sh" "$@"
 
-# Traduções (opcional): sem o msgfmt do gettext, o app fica em português ------
+# Translations (optional): without gettext's msgfmt the app stays in Portuguese --
 if command -v msgfmt >/dev/null 2>&1; then
     for po in "$REPO_DIR"/po/*.po; do
         lang="$(basename "$po" .po)"
         mkdir -p "$REPO_DIR/gamehub/locale/$lang/LC_MESSAGES"
         msgfmt -o "$REPO_DIR/gamehub/locale/$lang/LC_MESSAGES/game-hub.mo" "$po" \
-            || echo "Aviso: não deu para compilar a tradução '$lang'; o app fica em português."
+            || echo "Warning: could not compile the '$lang' translation; the app stays in Portuguese."
     done
 fi
 
-# Atalho no menu --------------------------------------------------------------- ------------------------------------------------------------
+# App menu entry --------------------------------------------------------------
 # Escape the repo path for use as a sed replacement (\, & and | are special).
 escaped_dir="$(printf '%s' "$REPO_DIR" | sed -e 's/[\\&|]/\\&/g')"
 
@@ -34,4 +34,4 @@ cp "$REPO_DIR/data/icons/hicolor/scalable/actions/gamehub-trophy-symbolic.svg" "
 update-desktop-database "$APPS_DIR" 2>/dev/null || true
 gtk-update-icon-cache -f -t "$ICON_THEME_DIR" 2>/dev/null || true
 
-echo "==> Pronto! Procure \"Game Hub\" no menu de aplicativos."
+echo "==> Done! Look for \"Game Hub\" in your app menu."

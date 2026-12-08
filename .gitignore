@@ -4,3 +4,4 @@ gamehub/locale/
 .pytest_cache/
 *.pyc
 .worktrees/
+docs/superpowers/
