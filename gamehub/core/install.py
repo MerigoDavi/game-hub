@@ -107,6 +107,15 @@ def _unique_dir(parent: Path, name: str, claimed: set[Path] = frozenset()) -> Pa
     return cand
 
 
+def installer_items(src: Source, root: Path) -> list[Path]:
+    """Files of a generic folder that belong to the installer."""
+    exe = Path(src.exe)
+    exe = exe.parent.resolve() / exe.name
+    return [f for f in sorted(root.iterdir())
+            if f.is_file() and (f == exe or f.name.startswith(exe.stem)
+                                or f.suffix.lower() in RELATED_SUFFIXES)]
+
+
 def stage_installer(
     src: Source, cfg: Config, home: Path | None = None,
     cancel: threading.Event | None = None,
@@ -126,13 +135,8 @@ def stage_installer(
     try:
         if generic:
             dest.mkdir()
-            for f in sorted(root.iterdir()):
-                if f.is_file() and (
-                    f == exe
-                    or f.name.startswith(exe.stem)
-                    or f.suffix.lower() in RELATED_SUFFIXES
-                ):
-                    _cp(f, dest / f.name, cancel)
+            for f in installer_items(src, root):
+                _cp(f, dest / f.name, cancel)
         else:
             _cp(root, dest, cancel)
     except BaseException:

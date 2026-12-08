@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 from gamehub.core.detect import Source, is_generic_dir
-from gamehub.core.install import _dir_size, portable_items
+from gamehub.core.install import _dir_size, installer_items, portable_items
 
 INSTALLER_FACTOR = 2.5  # repacks expand when installed
 
@@ -25,9 +25,13 @@ def needed_bytes(source: Source, home: Path | None = None) -> int:
     """Estimated space the install takes. Never raises; 0 if it cannot be sized."""
     try:
         root = Path(source.root).resolve()
-        if source.kind == "installer":
-            return int(_dir_size(root) * INSTALLER_FACTOR)
         home = Path.home() if home is None else Path(home)
+        if source.kind == "installer":
+            if source.exe is not None and is_generic_dir(root, home.resolve()):
+                base = sum(_size_of(f) for f in installer_items(source, root))
+            else:
+                base = _dir_size(root)
+            return int(base * INSTALLER_FACTOR)
         if is_generic_dir(root, home.resolve()) and source.exe is not None:
             return sum(_size_of(f) for f in portable_items(source, root))
         return _dir_size(root)

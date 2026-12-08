@@ -44,3 +44,14 @@ def test_check_reports_shortfall(tmp_path, monkeypatch):
     src = Source("portable", root, root / "g.exe", "G")
     monkeypatch.setattr(disk, "free_bytes", lambda p: 50)
     assert disk.check(src, tmp_path, home=tmp_path / "h") == (False, 100, 50)
+
+
+def test_needed_installer_in_generic_dir_counts_own_files_only(tmp_path):
+    home = tmp_path / "home"
+    dl = home / "Downloads"
+    _file(dl / "setup.exe", 100)
+    _file(dl / "setup-1.bin", 300)
+    _file(dl / "extra.bin", 100)
+    _file(dl / "movie.mkv", 50_000)
+    src = Source("installer", dl, dl / "setup.exe", "Jogo")
+    assert disk.needed_bytes(src, home=home) == int(500 * 2.5)

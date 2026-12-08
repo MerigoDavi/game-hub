@@ -76,6 +76,7 @@ class MainWindow(Adw.ApplicationWindow):
         self._busy_label = ""
         self._bottle_busy = False  # the bottle dialog owns _busy right now
         self._closing_ok = False
+        self._sizing: set[Path] = set()  # sources being sized or awaiting the space alert
         self.connect("close-request", self._on_close_request)
         self.runner = GameRunner(lib, bottles, self.refresh, self.toast, self._mutate,
                                  on_already_open=self._offer_force,
@@ -307,7 +308,7 @@ class MainWindow(Adw.ApplicationWindow):
         if self._add_open:  # one add dialog at a time; the rest wait their turn
             self._pending_paths.append(path)
             return False
-        if self.queue.has_source(path):
+        if self.queue.has_source(path) or path in self._sizing:
             self.toast("Esse jogo já está na fila")
             return self._next_pending()
         try:
@@ -339,7 +340,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _on_close_request(self, *_) -> bool:
         """Confirm before closing with work pending (the queue itself is saved)."""
-        if self._closing_ok or not (len(self.queue) or self._busy):
+        if self._closing_ok or not (len(self.queue) or self._busy or self._sizing):
             return False
         dlg = Adw.AlertDialog(
             heading="Fechar o Game Hub?",
@@ -361,16 +362,27 @@ class MainWindow(Adw.ApplicationWindow):
     # ---- install queue ----------------------------------------------------
     def _check_space(self, src, name: str, fetch: ArtFetch) -> None:
         """Size the source off the UI thread; warn only when it will not fit."""
+        key = Path(src.root)
+        self._sizing.add(key)
+
         def work() -> None:
+            ok, need, free = True, 0, 0  # sizing failed: queue without a warning
             try:
                 ok, need, free = disk.check(src, self.cfg.drive_c)
-            except Exception:  # sizing failed: queue without a warning
-                ok, need, free = True, 0, 0
-            GLib.idle_add(self._space_checked, src, name, fetch, ok, need, free)
+            except Exception:
+                pass
+            finally:
+                GLib.idle_add(self._space_checked, src, name, fetch, ok, need, free)
         threading.Thread(target=work, daemon=True).start()
 
     def _space_checked(self, src, name, fetch, ok, need, free) -> bool:
+        key = Path(src.root)
+        if self._closing_ok or not self.get_visible():
+            self._sizing.discard(key)
+            self._discard_art(fetch)
+            return False
         if ok:
+            self._sizing.discard(key)
             self._enqueue(src, name, fetch)
             return False
         dlg = Adw.AlertDialog(
@@ -382,6 +394,7 @@ class MainWindow(Adw.ApplicationWindow):
         dlg.set_close_response("cancel")
 
         def on_response(_d, resp) -> None:
+            self._sizing.discard(key)
             if resp == "go":
                 self._enqueue(src, name, fetch)
             else:
