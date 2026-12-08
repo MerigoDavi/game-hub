@@ -52,7 +52,7 @@ def row_icon_url(r: Row) -> str:
 
 def _first_int(path: Path) -> int | None:
     try:
-        with open(path, "r", errors="replace") as fh:
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
             m = re.search(r"\d+", fh.read(64))
     except OSError:
         return None

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: game-hub\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 22:02-0300\n"
+"POT-Creation-Date: 2026-12-07 22:39-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -506,6 +506,9 @@ msgstr ""
 msgid "Instalando dependência… aguarde"
 msgstr ""
 
+msgid "Não deu para ler a garrafa"
+msgstr ""
+
 #, python-brace-format
 msgid "{label} instalado"
 msgstr ""
@@ -985,6 +988,9 @@ msgstr ""
 msgid "Variáveis de ambiente inválidas; mantive as anteriores."
 msgstr ""
 
+msgid "Será aplicado quando terminar"
+msgstr ""
+
 msgid "Não deu para aplicar as propriedades no Bottles"
 msgstr ""
 
@@ -1015,6 +1021,9 @@ msgstr ""
 msgid "Ver diagnóstico"
 msgstr ""
 
+msgid "Não deu para ler os registros"
+msgstr ""
+
 #, python-brace-format
 msgid "{name} já está aberto (ou travou)"
 msgstr ""
@@ -1026,9 +1035,6 @@ msgid "Fechando os jogos abertos…"
 msgstr ""
 
 msgid "Não foi possível salvar a ordem escolhida"
-msgstr ""
-
-msgid "Será aplicado quando terminar"
 msgstr ""
 
 #, python-brace-format

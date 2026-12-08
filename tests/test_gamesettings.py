@@ -25,3 +25,14 @@ def test_parse_env_valid_and_invalid():
     for bad in ("nada", "1A=x", "=x", "A B=1"):
         with pytest.raises(ValueError, match="Linha inválida"):
             parse_env(bad)
+
+
+def test_settings_from_program_seeds_from_bottles():
+    from gamehub.core.gamesettings import settings_from_program
+    s = settings_from_program({"gamemode": False, "dxvk": True, "fsr": True,
+                               "environment": {"A": "1", "MANGOHUD": "1"},
+                               "arguments": "-windowed"})
+    assert s.gamemode is False and s.fsr is True and s.mangohud is True
+    assert s.env == {"A": "1"} and s.args == "-windowed"
+    assert program_options(s)["environment"] == {"A": "1", "MANGOHUD": "1"}
+    assert settings_from_program({"arguments": 5, "environment": "x"}) == GameSettings()

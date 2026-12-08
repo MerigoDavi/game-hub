@@ -114,6 +114,7 @@ class Library:
     def __init__(self, path: Path):
         self.path = Path(path)
         self.meta: dict = {}
+        self._loaded_meta: dict = {}  # meta as last read/written: tells which keys *we* changed
         self._games: dict[str, Game] = {}
 
     def _read_disk(self) -> tuple[dict, dict[str, Game]]:
@@ -138,6 +139,7 @@ class Library:
             if game.status == "installing":  # startup recovery: nothing survives a restart
                 game.status = "failed"
         self.meta, self._games = meta, games
+        self._loaded_meta = dict(meta)
 
     def load_or_recover(self) -> str | None:
         """load(); if the file is corrupt, move it aside, start empty and say so."""
@@ -149,6 +151,7 @@ class Library:
             aside = self.path.with_name(f"{self.path.name}.corrupt-{stamp}")
             os.replace(self.path, aside)
             self.meta, self._games = {}, {}
+            self._loaded_meta = {}
             return _("A biblioteca estava corrompida e foi recriada (cópia em {name}).").format(name=aside.name)
 
     @contextmanager
@@ -179,7 +182,17 @@ class Library:
                 # never lose a notified unlock: ordered union, disk first
                 game.achievements_seen = list(dict.fromkeys(
                     other.achievements_seen + game.achievements_seen))
-            self._write({**disk_meta, **self.meta}, self._games)
+            # only keys this instance changed since load override the disk: a stale
+            # worker copy must not revert what the window wrote meanwhile
+            merged = dict(disk_meta)
+            for key, value in self.meta.items():
+                if key not in self._loaded_meta or self._loaded_meta[key] != value:
+                    merged[key] = value
+                elif key not in merged:
+                    merged[key] = value
+            self._write(merged, self._games)
+            self.meta = dict(merged)
+            self._loaded_meta = dict(merged)
 
     def update_game(self, game_id: str, fn: Callable[[Game], None]) -> Game | None:
         """Apply `fn` to one game as stored on disk, under the file lock, and save.
@@ -231,6 +244,7 @@ class Library:
             meta, disk = self._read_disk()
             meta["sort"] = sort
             self._write(meta, disk)
+            self._loaded_meta["sort"] = sort
 
     def set_meta(self, key: str, value) -> None:
         """Persist one meta key under the lock, keeping everything else on disk."""
@@ -239,6 +253,7 @@ class Library:
             meta, disk = self._read_disk()
             meta[key] = value
             self._write(meta, disk)
+            self._loaded_meta[key] = value
 
     def games(self, sort: str = "recent") -> list[Game]:
         by_name = sorted(self._games.values(), key=lambda g: g.name.lower())

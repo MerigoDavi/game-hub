@@ -24,6 +24,25 @@ def program_options(s: GameSettings) -> dict:
     }
 
 
+def settings_from_program(entry: dict) -> GameSettings:
+    """What Bottles already has for a program, as hub settings (v0.1 games have no stored ones)."""
+    out = GameSettings()
+    if not isinstance(entry, dict):
+        return out
+    for key in ("gamemode", "discrete_gpu", "dxvk", "vkd3d", "fsr"):
+        if isinstance(entry.get(key), bool):
+            setattr(out, key, entry[key])
+    env = entry.get("environment")
+    if isinstance(env, dict):
+        env = {str(k): str(v) for k, v in env.items()}
+        out.mangohud = env.pop("MANGOHUD", None) == "1"
+        out.env = env
+    args = entry.get("arguments")
+    if isinstance(args, str):
+        out.args = args
+    return out
+
+
 def parse_env(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for raw in text.splitlines():

@@ -14,7 +14,9 @@ def wanted_params(has_ntsync: bool) -> dict[str, object]:
             "sync": "ntsync" if has_ntsync else "fsync"}
 
 
-def missing(bottle_data: dict, has_ntsync: bool) -> tuple[dict, dict]:
+def missing(bottle_data: dict, has_ntsync: bool, first: bool = True) -> tuple[dict, dict]:
+    """first: the profile is being applied to this bottle for the first time. Afterwards
+    only keys truly absent are filled: a setting the user turned off is never flipped back."""
     current = bottle_data.get("Parameters")
     envs = bottle_data.get("Environment_Variables")
     current = current if isinstance(current, dict) else {}
@@ -22,7 +24,10 @@ def missing(bottle_data: dict, has_ntsync: bool) -> tuple[dict, dict]:
     params: dict[str, object] = {}
     for key, want in wanted_params(has_ntsync).items():
         have = current.get(key)
-        if key == "sync":
+        if not first:
+            if key not in current:
+                params[key] = want
+        elif key == "sync":
             if have in (None, "wine"):
                 params[key] = want
         elif not have:
@@ -31,10 +36,10 @@ def missing(bottle_data: dict, has_ntsync: bool) -> tuple[dict, dict]:
     return params, env
 
 
-def apply(bottles: Bottles, has_ntsync: bool | None = None) -> bool:
+def apply(bottles: Bottles, has_ntsync: bool | None = None, first: bool = True) -> bool:
     if has_ntsync is None:
         has_ntsync = Path("/dev/ntsync").exists()
-    params, env = missing(bottles.bottle_data(), has_ntsync)
+    params, env = missing(bottles.bottle_data(), has_ntsync, first)
     if params or env:
         bottles.backup_yml()  # one backup of the original, before the first edit
     if params:

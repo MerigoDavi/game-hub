@@ -71,3 +71,20 @@ def test_apply_backs_up_original_once(cfg):
 def test_missing_non_dict_sections_are_empty():
     params, env = perf.missing({"Parameters": "x", "Environment_Variables": []}, True)
     assert params["dxvk"] is True and env == perf.WANTED_ENV
+
+
+def test_missing_after_first_never_flips_existing_false():
+    params, env = perf.missing({"Parameters": {"dxvk": False, "gamemode": False,
+                                               "sync": "wine"}}, True, first=False)
+    assert "dxvk" not in params and "gamemode" not in params and "sync" not in params
+    assert params["vkd3d"] is True and params["discrete_gpu"] is True  # truly absent: filled
+    assert env == perf.WANTED_ENV
+
+
+def test_apply_not_first_leaves_user_off_settings(cfg):
+    b, calls = _bottles(cfg)
+    cfg.bottle_yml.write_text(yaml.safe_dump({"Parameters": {
+        "gamemode": False, "discrete_gpu": True, "dxvk": True, "vkd3d": True, "sync": "fsync"},
+        "Environment_Variables": {"WINE_LARGE_ADDRESS_AWARE": "1"}}), encoding="utf-8")
+    assert perf.apply(b, has_ntsync=False, first=False) is False
+    assert calls == []

@@ -206,3 +206,17 @@ def test_uninstaller_timeout_keeps_folder(cfg):
                          wait_uninstaller=wait)
     assert Path(game.install_dir).is_dir()
     assert any("ainda" in w for w in warnings)
+
+
+def test_uninstall_never_runs_uninstaller_for_shallow_install_dir(cfg):
+    game, lib, _ = setup(cfg)
+    pf = cfg.drive_c / "Program Files"
+    (pf / "Other").mkdir(parents=True)
+    other = pf / "Other" / "unins000.exe"
+    other.write_text("x")
+    game.install_dir = str(pf)
+    game.uninstaller = str(other)
+    calls = []
+    uninstall(game, cfg=cfg, lib=lib, bottles=mk_bottles(cfg, calls), delete_saves=False)
+    assert calls == []
+    assert other.exists()

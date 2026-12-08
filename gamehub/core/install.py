@@ -24,7 +24,7 @@ from gamehub.core.exefinder import pick_exe
 from gamehub.core.gamesettings import program_options
 from gamehub.core.library import Game, Library
 from gamehub.core.safety import safe_rmtree
-from gamehub.core.uninstall import unity_save_dir
+from gamehub.core.uninstall import is_shallow_dir, unity_save_dir
 from gamehub.i18n import _
 
 log = logging.getLogger(__name__)
@@ -186,6 +186,13 @@ def plan_install(src: Source, name: str, cfg: Config, lib: Library) -> InstallPl
     claimed = {Path(g.install_dir) for g in lib.games() if g.install_dir}
     target = _unique_dir(cfg.drive_c / "Games", safe_folder_name(name), claimed)
     return InstallPlan(src, name, lib.unique_id(name), target)
+
+
+def _file_size(path: Path) -> int:
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
 
 
 def _dir_size(path: Path) -> int:
@@ -448,11 +455,13 @@ def _finish_install(
         log.warning("Não deu para aplicar as opções de %s: %s", game.program_name, e)
     game.exe_path = str(exe)
     game.install_dir = str(install_dir)
-    unins = _find_uninstaller(install_dir) if game.kind == "installer" else None
+    shallow = is_shallow_dir(install_dir, cfg.drive_c)  # shared folder: not ours to scan
+    unins = (_find_uninstaller(install_dir)
+             if game.kind == "installer" and not shallow else None)
     game.uninstaller = str(unins) if unins else None
-    save = unity_save_dir(install_dir, cfg.drive_c)
+    save = None if shallow else unity_save_dir(install_dir, cfg.drive_c)
     game.save_dir = str(save) if save else None
-    game.size_bytes = _dir_size(install_dir)
+    game.size_bytes = _file_size(exe) if shallow else _dir_size(install_dir)
     game.installed_at = datetime.now().isoformat()
     if game.staged_installer:
         safe_rmtree(
@@ -476,8 +485,9 @@ def import_existing(cfg: Config, lib: Library, bottles: Bottles) -> list[Game]:
         if not name or name in known:
             continue
         folder = Path(entry["folder"])
-        unins = _find_uninstaller(folder) if folder.is_dir() else None
-        save = unity_save_dir(folder, cfg.drive_c)
+        shallow = is_shallow_dir(folder, cfg.drive_c)
+        unins = _find_uninstaller(folder) if folder.is_dir() and not shallow else None
+        save = None if shallow else unity_save_dir(folder, cfg.drive_c)
         game = Game(
             id=lib.unique_id(name),
             name=name,
@@ -488,7 +498,7 @@ def import_existing(cfg: Config, lib: Library, bottles: Bottles) -> list[Game]:
             kind="installer" if unins else "portable",
             uninstaller=str(unins) if unins else None,
             installed_at=datetime.now().isoformat(),
-            size_bytes=_dir_size(folder),
+            size_bytes=(_file_size(Path(entry["path"])) if shallow else _dir_size(folder)),
             save_dir=str(save) if save else None,
             status="ok",
         )

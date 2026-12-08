@@ -265,8 +265,13 @@ class BottleDialog(Adw.PreferencesDialog):
             return
         if not self._on_busy(_("Instalando dependência… aguarde")):
             return
+        try:
+            done = set(self._bottles.installed_dependencies())
+        except Exception:
+            self._on_busy(None)
+            self._toast(_("Não deu para ler a garrafa"))
+            return
         self._busy_dep = dep
-        done = set(self._bottles.installed_dependencies())
         for other in self._rows:
             self._show_state(other, other in done, busy=other == dep)
 
@@ -283,7 +288,10 @@ class BottleDialog(Adw.PreferencesDialog):
     def _installed(self, dep: str, err: str | None) -> bool:
         self._busy_dep = None
         self._on_busy(None)
-        done = set(self._bottles.installed_dependencies())
+        try:
+            done = set(self._bottles.installed_dependencies())
+        except Exception:
+            done = set()
         for other in self._rows:
             self._show_state(other, other in done)
         label = self._rows[dep][0].get_title()

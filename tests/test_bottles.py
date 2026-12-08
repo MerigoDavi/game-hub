@@ -141,3 +141,39 @@ def test_shell_argv(cfg):
     b, _, _ = make(cfg)
     assert b.shell_argv("control joy.cpl") == CLI + [
         "shell", "-b", "Jogos", "-i", "control joy.cpl"]
+
+
+def test_backup_keeps_original_and_rolls_prev(cfg):
+    b, _, _ = make(cfg)
+    bak = cfg.bottle_yml.with_name(cfg.bottle_yml.name + ".gamehub.bak")
+    prev = cfg.bottle_yml.with_name(cfg.bottle_yml.name + ".gamehub.prev")
+    original = cfg.bottle_yml.read_text(encoding="utf-8")
+    b.backup_yml()
+    cfg.bottle_yml.write_text(original + "# second\n", encoding="utf-8")
+    b.backup_yml()
+    assert prev.read_text(encoding="utf-8") == original + "# second\n"
+    cfg.bottle_yml.write_text(original + "# third\n", encoding="utf-8")
+    b.backup_yml()
+    assert bak.read_text(encoding="utf-8") == original
+    assert prev.read_text(encoding="utf-8") == original + "# third\n"
+
+
+def test_write_through_programs_keeps_first_backup(cfg):
+    b, _, _ = make(cfg)
+    bak = cfg.bottle_yml.with_name(cfg.bottle_yml.name + ".gamehub.bak")
+    original = cfg.bottle_yml.read_text(encoding="utf-8")
+    name = next(iter(b.programs().values()))["name"]
+    assert b.set_program_options(name, {"fsr": True})
+    assert b.set_program_options(name, {"fsr": False})
+    assert bak.read_text(encoding="utf-8") == original
+
+
+def test_corrupt_yml_is_unreadable_not_fatal_and_never_overwritten(cfg):
+    b, _, _ = make(cfg, with_yml=False)
+    cfg.bottle_yml.write_text("a: [unclosed\n  b: : :", encoding="utf-8")
+    broken = cfg.bottle_yml.read_text(encoding="utf-8")
+    assert b.installed_dependencies() == []
+    assert b.programs() == {}
+    assert b.set_program_options("X", {"fsr": True}) is False
+    assert b.remove_program("X") is False
+    assert cfg.bottle_yml.read_text(encoding="utf-8") == broken

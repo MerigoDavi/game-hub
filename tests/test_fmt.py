@@ -63,3 +63,7 @@ def test_summary_joins_playtime_and_last_played():
     assert fmt.summary(12 * 3600, "2026-12-04T10:00:00", NOW) == "12 h · ontem"
     assert fmt.summary(0, None, NOW) == "Nunca jogado"
     assert fmt.summary(300, None, NOW) == "5 min"
+
+
+def test_summary_shows_date_for_v01_games_without_playtime():
+    assert fmt.summary(0, "2026-12-04T10:00:00", NOW) == "ontem"

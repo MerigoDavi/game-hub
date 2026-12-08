@@ -22,10 +22,10 @@ from gamehub.core.art import fetch_art, is_custom_cover, remove_custom_cover, se
 from gamehub.core import disk, updates
 from gamehub import __version__
 from gamehub.core.detect import ArchiveError, classify
-from gamehub.core.gamesettings import program_options
+from gamehub.core.gamesettings import program_options, settings_from_program
 from gamehub.core.install import (InstallCancelled, InstallFailed, finish_install,
                                   plan_install, retry_plan, run_install)
-from gamehub.core.library import Game, Library
+from gamehub.core.library import Game, GameSettings, Library
 from gamehub.core.queue import InstallQueue
 from gamehub.config import save_overrides
 from gamehub.core.running import game_process_running, windows_program_running
@@ -737,6 +737,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.toast(_("Buscando capa…"))
 
         def work() -> None:
+            appid = None
             try:
                 appid, _n, art = fetch_art(name, self.cfg.art_dir / gid, sgdb_key=key)
             except Exception:
@@ -1045,12 +1046,24 @@ class MainWindow(Adw.ApplicationWindow):
         if self.runner.is_running(game_id):
             self.toast(_("Feche o jogo para mudar as propriedades"))
             return
+        if game.settings == GameSettings():  # never saved here: show what Bottles has
+            entry = next((e for e in self.bottles.programs().values()
+                          if isinstance(e, dict) and e.get("name") == game.program_name), None)
+            if entry is not None:
+                game = dataclasses.replace(game, settings=settings_from_program(entry))
         PropertiesDialog(
             game, lambda s: self._save_properties(game_id, s),
             on_invalid_env=lambda: self.toast(
                 _("Variáveis de ambiente inválidas; mantive as anteriores."))).present(self)
 
     def _save_properties(self, game_id: str, settings) -> None:
+        if self._busy:  # a worker owns the library file and maybe bottle.yml: wait for it
+            self._deferred.append((lambda: self._apply_properties(game_id, settings), False))
+            self.toast(_("Será aplicado quando terminar"))
+            return
+        self._apply_properties(game_id, settings)
+
+    def _apply_properties(self, game_id: str, settings) -> None:
         game = self.lib.update_game(game_id, lambda g: setattr(g, "settings", settings))
         if game is None:
             return
@@ -1186,7 +1199,11 @@ class MainWindow(Adw.ApplicationWindow):
             return
 
         def work() -> None:
-            logs = diagnose.collect(game, self.cfg)
+            try:
+                logs = diagnose.collect(game, self.cfg)
+            except Exception:
+                GLib.idle_add(self.toast, _("Não deu para ler os registros"))
+                return
             GLib.idle_add(show, logs)
 
         def show(logs) -> bool:
@@ -1377,7 +1394,12 @@ class MainWindow(Adw.ApplicationWindow):
             threading.Thread(target=self._art_worker, args=(todo,), daemon=True).start()
         if not getattr(self, "_perf_started", False):
             self._perf_started = True
-            threading.Thread(target=self._perf_worker, daemon=True).start()
+            done = self.lib.meta.get("perf_applied_bottles")
+            if isinstance(done, list):
+                first = self.cfg.bottle not in done
+            else:  # v0.2 library from before the per-bottle record
+                first = not self.lib.meta.get("perf_applied")
+            threading.Thread(target=self._perf_worker, args=(first,), daemon=True).start()
             if self.cfg.check_updates:
                 GLib.timeout_add_seconds(5, self._start_update_check)
         self._restore_queue()
@@ -1421,19 +1443,25 @@ class MainWindow(Adw.ApplicationWindow):
         self.bottles.cfg = self.cfg
         return True
 
-    def _perf_worker(self) -> None:
+    def _perf_worker(self, first: bool = True) -> None:
         try:
-            changed = perf.apply(self.bottles)
+            changed = perf.apply(self.bottles, first=first)
         except Exception:
             return
-        if changed:
-            GLib.idle_add(self._perf_done)
+        GLib.idle_add(self._perf_done, first, changed)
 
-    def _perf_done(self) -> bool:
-        if not self.lib.meta.get("perf_applied"):
-            self.lib.meta["perf_applied"] = True
-            self.lib.save()
-            self.toast(_("Garrafa ajustada para desempenho máximo"))
+    def _perf_done(self, first: bool = True, changed: bool = True) -> bool:
+        try:
+            if first:  # the profile is applied once per bottle; later starts only fill gaps
+                done = self.lib.meta.get("perf_applied_bottles")
+                done = [b for b in done if isinstance(b, str)] if isinstance(done, list) else []
+                if self.cfg.bottle not in done:
+                    self.lib.set_meta("perf_applied_bottles", done + [self.cfg.bottle])
+            if changed and not self.lib.meta.get("perf_applied"):
+                self.lib.set_meta("perf_applied", True)
+                self.toast(_("Garrafa ajustada para desempenho máximo"))
+        except OSError:
+            pass
         return False
 
     def _art_worker(self, todo) -> None:

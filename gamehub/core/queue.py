@@ -81,7 +81,8 @@ class InstallQueue:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(json.dumps({"items": items}, ensure_ascii=False, indent=2))
+        tmp.write_text(json.dumps({"items": items}, ensure_ascii=False, indent=2),
+                        encoding="utf-8")
         os.replace(tmp, path)
 
     def load(self, path: Path, art_dir: Path | None = None) -> list[str]:
@@ -92,7 +93,7 @@ class InstallQueue:
         if not path.exists():
             return []
         try:
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
             raw = data["items"]
             if not isinstance(raw, list):
                 raise ValueError

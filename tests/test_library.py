@@ -296,6 +296,8 @@ def test_save_in_memory_meta_wins_over_disk(tmp_path):
     b2 = Library(p)
     b2.load()
     b2.update_game("g", lambda g: None)
+    a.meta["perf_applied"] = False
+    a.save()
     a.meta["perf_applied"] = True
     import json
     raw = json.loads(p.read_text())
@@ -362,3 +364,35 @@ def test_save_keeps_disk_only_achievements_seen(tmp_path):
     fresh = Library(p)
     fresh.load()
     assert fresh.get("g").achievements_seen == ["a", "b", "c"]
+
+
+def test_stale_worker_save_keeps_meta_written_meanwhile(tmp_path):
+    p = tmp_path / "l.json"
+    window = Library(p)
+    window.add(make_game())
+    window.save()
+    worker = Library(p)
+    worker.load()
+    window.set_sort("name")
+    window.set_meta("update_check", "2026-12-07")
+    worker.meta["imported"] = True  # something only the worker changed
+    worker.save()
+    disk = Library(p)
+    disk.load()
+    assert disk.meta["sort"] == "name"
+    assert disk.meta["update_check"] == "2026-12-07"
+    assert disk.meta["imported"] is True
+
+
+def test_save_own_meta_change_wins(tmp_path):
+    p = tmp_path / "l.json"
+    lib = Library(p)
+    lib.save()
+    lib2 = Library(p)
+    lib2.load()
+    lib.set_sort("playtime")
+    lib2.meta["sort"] = "name"
+    lib2.save()
+    lib3 = Library(p)
+    lib3.load()
+    assert lib3.meta["sort"] == "name"

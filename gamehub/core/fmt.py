@@ -47,8 +47,10 @@ def when(iso: str | None, now: datetime) -> str:
 
 def summary(seconds: int, last_played: str | None, now: datetime) -> str:
     """"12 h · ontem", or just the playtime when there is no usable date."""
-    parts = [playtime(seconds), when(last_played, now) if seconds > 0 else ""]
-    return " · ".join(p for p in parts if p)
+    date = when(last_played, now)
+    if seconds <= 0:
+        return date or playtime(seconds)  # v0.1 games: played, but no playtime recorded
+    return " · ".join(p for p in (playtime(seconds), date) if p)
 
 
 def size(n: int) -> str:

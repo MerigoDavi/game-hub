@@ -88,8 +88,8 @@ class Bottles:
     def _load(self) -> dict:
         try:
             data = yaml.safe_load(self.cfg.bottle_yml.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return {}
+        except (FileNotFoundError, yaml.YAMLError):
+            return {}  # unreadable counts as empty; _write refuses to overwrite it
         return data if isinstance(data, dict) else {}
 
     def bottle_data(self) -> dict:
@@ -97,8 +97,12 @@ class Bottles:
 
     def backup_yml(self) -> None:
         yml = self.cfg.bottle_yml
-        if yml.is_file():
-            shutil.copy2(yml, yml.with_name(yml.name + ".gamehub.bak"))
+        if not yml.is_file():
+            return
+        bak = yml.with_name(yml.name + ".gamehub.bak")
+        if not bak.exists():  # the first, pre-hub state is kept for good
+            shutil.copy2(yml, bak)
+        shutil.copy2(yml, yml.with_name(yml.name + ".gamehub.prev"))  # rolling: state before this write
 
     def _edit(self, *flag: str) -> None:
         res = self._run(CLI + ["edit", "-b", self.cfg.bottle, *flag])

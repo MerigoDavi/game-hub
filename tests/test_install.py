@@ -705,3 +705,41 @@ def test_game_root_outside_games_dir(cfg):
     games = cfg.drive_c / "Games"
     exe = cfg.drive_c / "Program Files" / "X" / "X.exe"
     assert inst.game_root(exe, games) == exe.parent
+
+
+def _other_app_unins(cfg, parent):
+    other = parent / "Other"
+    mkfile(other / "unins000.exe")
+    mkfile(other / "data.bin", b"z" * 500)
+
+
+def test_finish_install_exe_in_program_files_does_not_adopt_other_uninstaller(cfg, lib, tmp_path):
+    def on_run(exe, args):
+        t = cfg.drive_c / "Games" / "Solo"
+        mkfile(t / "One.exe", b"a" * 10)
+        mkfile(t / "Two.exe", b"a" * 10)
+
+    b = FakeBottles(cfg, on_run)
+    plan = plan_install(installer_src(tmp_path), "Solo", cfg, lib)
+    assert isinstance(run_install(plan, cfg=cfg, lib=lib, bottles=b,
+                                  progress=lambda m, n: None), list)
+    pf = cfg.drive_c / "Program Files"
+    exe = pf / "Solo.exe"
+    mkfile(exe, b"a" * 7)
+    _other_app_unins(cfg, pf)
+    game = finish_install(plan, exe, cfg=cfg, lib=lib, bottles=b)
+    assert game.install_dir == str(pf)
+    assert game.uninstaller is None and game.save_dir is None
+    assert game.size_bytes == 7
+
+
+def test_import_existing_shallow_folder_has_no_uninstaller(cfg, lib):
+    pf = cfg.drive_c / "Program Files"
+    exe = pf / "Solo.exe"
+    mkfile(exe, b"a" * 5)
+    _other_app_unins(cfg, pf)
+    cfg.bottle_yml.write_text(yaml.safe_dump({"External_Programs": {
+        "a": {"name": "Solo", "folder": str(pf), "path": str(exe)}}}))
+    cfg.apps_dir.mkdir(parents=True)
+    (g,) = import_existing(cfg, lib, FakeBottles(cfg))
+    assert g.uninstaller is None and g.kind == "portable" and g.size_bytes == 5

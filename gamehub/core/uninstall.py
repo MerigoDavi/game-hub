@@ -22,6 +22,15 @@ def _safe_component(name: str) -> bool:
     return not Path(name).is_absolute()
 
 
+def is_shallow_dir(install_dir: Path, drive_c: Path) -> bool:
+    """True when install_dir sits at (or directly under) the top of drive_c, e.g. the
+    exe lives straight in "Program Files": the folder is shared with other apps."""
+    try:
+        return len(Path(install_dir).relative_to(Path(drive_c)).parts) < 2
+    except ValueError:
+        return False
+
+
 def unity_save_dir(install_dir: Path, drive_c: Path) -> Path | None:
     install_dir = Path(install_dir)
     try:
@@ -88,6 +97,8 @@ def uninstall(
                 save_dir = None
 
     still_running = False
+    if game.uninstaller and not shared and is_shallow_dir(install_dir, cfg.drive_c):
+        game.uninstaller = None  # never run an uninstaller that may belong to another app
     if game.uninstaller and not shared:
         fail = _("O desinstalador do jogo falhou; removendo a pasta mesmo assim.")
         proc = None
