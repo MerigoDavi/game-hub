@@ -70,7 +70,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get update
-          sudo apt-get install -y debhelper devscripts make gettext
+          sudo apt-get install -y build-essential debhelper devscripts make gettext
           dpkg-buildpackage -us -uc -b
 
   aur:
