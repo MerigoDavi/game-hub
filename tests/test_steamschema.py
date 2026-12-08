@@ -112,3 +112,44 @@ def test_icon_download_checks_host_magic_and_caches(tmp_path):
     assert ss.download_icon("https://cdn.steamstatic.com/t.png", tmp_path, f) is None
     big = _fetch({"https://cdn.steamstatic.com/b.png": png + b"0" * 1_100_000})
     assert ss.download_icon("https://cdn.steamstatic.com/b.png", tmp_path, big) is None
+
+
+def test_keyed_flag_refetches_when_key_added(tmp_path):
+    ss.fetch(480, key=None, fetch=_fetch({COMMUNITY: HTML.encode()}), cache_dir=tmp_path,
+             now=lambda: NOW)
+    f = _fetch({API: SCHEMA, PCT: PERCENTS})
+    infos = ss.fetch(480, key=KEY, fetch=f, cache_dir=tmp_path, now=lambda: NOW + 10)
+    assert [i.api_name for i in infos] == ["A", "B"] and f.calls
+    f2 = _fetch({})
+    assert len(ss.fetch(480, key=KEY, fetch=f2, cache_dir=tmp_path, now=lambda: NOW + 20)) == 2
+    assert f2.calls == []
+
+
+def test_failed_keyed_fetch_falls_back_to_keyless_page(tmp_path):
+    f = _fetch({COMMUNITY: HTML.encode()})  # API url raises (403)
+    infos = ss.fetch(480, key=KEY, fetch=f, cache_dir=tmp_path, now=lambda: NOW)
+    assert [i.name for i in infos] == ["Primeiro & Único", "Segundo"]
+
+
+def test_icon_fetch_does_not_follow_redirects():
+    import urllib.request
+    h = ss._NoRedirect()
+    req = urllib.request.Request("https://cdn.steamstatic.com/a.png")
+    assert h.redirect_request(req, None, 302, "Found", {}, "https://evil.example/x") is None
+
+
+def test_parser_closes_open_row_when_new_row_starts(tmp_path):
+    html = ('<div class="achieveRow"><img src="https://cdn.steamstatic.com/1.jpg">'
+            '<h3>Um</h3><h5>d1</h5>'  # missing </div>
+            '<div class="achieveRow"><img src="https://cdn.steamstatic.com/2.jpg">'
+            '<h3>Dois</h3><h5>d2</h5></div>')
+    infos = ss._parse_community(html.encode())
+    assert [(i.name, i.description) for i in infos] == [("Um", "d1"), ("Dois", "d2")]
+
+
+def test_global_percent_merge_partial_and_unknown(tmp_path):
+    pct = {"achievementpercentages": {"achievements": [
+        {"name": "B", "percent": "7,5"}, {"name": "ZZZ", "percent": 1}, "junk"]}}
+    f = _fetch({API: SCHEMA, PCT: pct})
+    infos = ss.fetch(480, key=KEY, fetch=f, cache_dir=tmp_path, now=lambda: NOW)
+    assert [i.percent for i in infos] == [None, 7.5]

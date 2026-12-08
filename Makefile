@@ -17,6 +17,7 @@ install:
 	sed -e 's|^Exec=.*|Exec=game-hub|' -e '/^Path=/d' data/io.github.gamehub.desktop \
 		> $(SHARE)/applications/io.github.gamehub.desktop
 	install -Dm644 data/io.github.gamehub.svg $(SHARE)/icons/hicolor/scalable/apps/io.github.gamehub.svg
+	install -Dm644 data/icons/hicolor/scalable/actions/gamehub-trophy-symbolic.svg $(SHARE)/icons/hicolor/scalable/actions/gamehub-trophy-symbolic.svg
 	install -Dm644 LICENSE $(SHARE)/licenses/game-hub/LICENSE
 
 dist:

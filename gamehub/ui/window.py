@@ -1119,6 +1119,7 @@ class MainWindow(Adw.ApplicationWindow):
         """Card progress from the cached schema, off the UI thread (it reads the bottle)."""
         ok = [g for g in games if g.status == "ok"]
         cfg = self.cfg
+        self._ach_gen = gen = getattr(self, "_ach_gen", 0) + 1
 
         def work() -> None:
             found = {}
@@ -1129,7 +1130,12 @@ class MainWindow(Adw.ApplicationWindow):
                     got = None
                 if got is not None:
                     found[g.id] = got
-            GLib.idle_add(lambda: self.shelf.set_achievements(found) or False)
+
+            def apply() -> bool:
+                if gen == self._ach_gen:  # a newer rebuild superseded this one
+                    self.shelf.set_achievements(found)
+                return False
+            GLib.idle_add(apply)
         if ok:
             threading.Thread(target=work, daemon=True).start()
 
@@ -1139,7 +1145,7 @@ class MainWindow(Adw.ApplicationWindow):
             return
         cfg = self.cfg
         appid = achievements.find_appid(game)
-        dialog = AchievementsDialog(game.name, cfg.achievements_dir / "icons")
+        dialog = AchievementsDialog(game.name, cfg.achievements_dir)
         dialog.present(self)
 
         def load(infos) -> tuple[list, tuple[int, int]]:
@@ -1157,10 +1163,14 @@ class MainWindow(Adw.ApplicationWindow):
                                       cache_dir=cfg.achievements_dir)
             if not infos:
                 return
+            if dialog.closed:
+                return
             rows, counts = load(infos)
             for r in rows:  # lazily fetch the icon each row actually shows
-                url = r.icon if r.unlocked or not r.icon_gray else r.icon_gray
-                steamschema.download_icon(url, cfg.achievements_dir, steamschema.icon_fetch)
+                if dialog.closed:
+                    return
+                steamschema.download_icon(achievements.row_icon_url(r), cfg.achievements_dir,
+                                          steamschema.icon_fetch)
             GLib.idle_add(show, rows, counts)
 
         def show(rows, counts) -> bool:

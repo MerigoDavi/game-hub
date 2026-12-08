@@ -13,6 +13,7 @@ from gamehub import __version__
 from gamehub.config import load_config
 from gamehub.core.bottles import Bottles
 from gamehub.core.library import Library
+from gamehub.ui import icons
 from gamehub.ui.window import MainWindow
 
 
@@ -25,6 +26,7 @@ class GameHubApp(Adw.Application):
     def do_startup(self):
         Adw.Application.do_startup(self)
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
+        icons.setup()
         css = Gtk.CssProvider()
         css.load_from_path(str(Path(__file__).with_name("style.css")))
         Gtk.StyleContext.add_provider_for_display(

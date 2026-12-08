@@ -6,69 +6,84 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gtk, Pango
 
 from gamehub.core import fmt
-from gamehub.core.achievements import Row
+from gamehub.core.achievements import Row, row_icon_url
 from gamehub.core.steamschema import icon_path
+from gamehub.ui import icons
 
 EMPTY = "Este jogo não grava conquistas que o Game Hub consiga ler."
 
 
 class AchievementsDialog(Adw.Dialog):
-    """Read-only list of a game's achievements, unlocked first."""
+    """Read-only list of a game's achievements, unlocked first. All text is plain."""
 
-    def __init__(self, game_name: str, icon_dir):
+    def __init__(self, game_name: str, cache_dir):
         super().__init__(title="Conquistas", content_width=520, content_height=640)
-        self._icon_dir = icon_dir
+        self._cache_dir = cache_dir  # the achievements cache; icons live under it
+        self.closed = False
+        self.connect("closed", lambda *_: setattr(self, "closed", True))
         self._rows: list[Adw.ActionRow] = []
+
+        head = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=12,
+                       margin_start=18, margin_end=18, margin_bottom=6)
+        title = Gtk.Label(label=game_name, xalign=0, use_markup=False,
+                          ellipsize=Pango.EllipsizeMode.END)
+        title.add_css_class("title-3")
+        self._count = Gtk.Label(xalign=0, use_markup=False)
+        self._count.add_css_class("dim-label")
+        self._bar = Gtk.ProgressBar()
+        for w in (title, self._count, self._bar):
+            head.append(w)
+        self._head = head
+
         self._page = Adw.PreferencesPage()
-        self._head = Adw.PreferencesGroup(title=game_name)
-        self._bar = Gtk.ProgressBar(margin_top=6)
-        self._head.add(self._bar)
-        self._page.add(self._head)
         self._list = Adw.PreferencesGroup()
         self._page.add(self._list)
-        self._status = Adw.StatusPage(icon_name="starred-symbolic", title="Sem conquistas",
-                                      description=EMPTY, visible=False)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box.append(self._page)
-        box.append(self._status)
         self._page.set_vexpand(True)
+        self._status = Adw.StatusPage(icon_name=icons.trophy(), title="Sem conquistas",
+                                      description=EMPTY, visible=False, vexpand=True)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        for w in (head, self._page, self._status):
+            box.append(w)
         view = Adw.ToolbarView(content=box)
         view.add_top_bar(Adw.HeaderBar())
         self.set_child(view)
 
     def set_rows(self, rows: list[Row], counts: tuple[int, int] | None = None) -> None:
+        if self.closed:
+            return
         for r in self._rows:
             self._list.remove(r)
         self._rows = []
         empty = not rows
-        self._page.set_visible(not empty)
+        for w in (self._head, self._page):
+            w.set_visible(not empty)
         self._status.set_visible(empty)
         if empty:
             return
         done, total = counts or (sum(r.unlocked for r in rows), len(rows))
-        self._head.set_description(f"{done} de {total}" if total else f"{done} desbloqueadas")
+        self._count.set_label(f"{done} desbloqueadas de {total}" if total
+                              else f"{done} desbloqueadas")
         self._bar.set_fraction(done / total if total else 0.0)
         now = datetime.now()
         for r in rows:
-            subtitle = r.description
             extra = []
             if r.unlocked and r.unlocked_at:
                 extra.append("Desbloqueada " + fmt.when(r.unlocked_at.isoformat(), now))
             if r.percent is not None:
                 extra.append(f"{r.percent:.1f}% dos jogadores".replace(".", ","))
-            row = Adw.ActionRow(title=r.name, title_lines=0, subtitle_lines=0,
-                                subtitle="\n".join(x for x in (subtitle, " · ".join(extra)) if x))
-            path = icon_path(r.icon if r.unlocked or not r.icon_gray else r.icon_gray,
-                             self._icon_dir)
+            subtitle = "\n".join(x for x in (r.description, " · ".join(extra)) if x)
+            row = Adw.ActionRow(title=r.name, subtitle=subtitle, title_lines=0,
+                                subtitle_lines=0, use_markup=False)
+            path = icon_path(row_icon_url(r), self._cache_dir)
             img = Gtk.Image(pixel_size=48)
             if path is not None:
                 img.set_from_file(str(path))
             else:
-                img.set_from_icon_name("starred-symbolic")
-            if not r.unlocked:
+                img.set_from_icon_name(icons.trophy())
+            if not r.unlocked and r.lock_known:
                 img.set_opacity(0.45)
                 row.set_opacity(0.75)
             row.add_prefix(img)

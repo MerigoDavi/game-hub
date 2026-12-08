@@ -9,6 +9,7 @@ from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
 
 from gamehub.core import fmt
 from gamehub.core.monitor import is_unity
+from gamehub.ui import icons
 from gamehub.ui.hero import KenBurnsPicture, load_texture
 
 CARD_W, CARD_H = 150, 225
@@ -193,7 +194,7 @@ class Shelf(Gtk.ScrolledWindow):
 
     def _make_ach(self, game_id: str) -> Gtk.Widget:
         box = Gtk.Box(spacing=4, margin_start=2, visible=False)
-        icon = Gtk.Image(icon_name="starred-symbolic", pixel_size=12)
+        icon = Gtk.Image(icon_name=icons.trophy(), pixel_size=12)
         icon.add_css_class("card-info")
         label = Gtk.Label(xalign=0)
         label.add_css_class("card-info")

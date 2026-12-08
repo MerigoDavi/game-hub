@@ -42,6 +42,11 @@ class Row:
     percent: float | None
     icon: str
     icon_gray: str
+    lock_known: bool = True
+
+
+def row_icon_url(r: Row) -> str:
+    return r.icon if r.unlocked or not r.icon_gray else r.icon_gray
 
 
 def _first_int(path: Path) -> int | None:
@@ -72,12 +77,20 @@ def _time(value) -> datetime | None:
         return None
 
 
+def _decode(raw: bytes) -> str:
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return raw.decode("utf-16", errors="replace")
+    if raw[:3] == b"\xef\xbb\xbf":
+        return raw.decode("utf-8-sig", errors="replace")
+    return raw.decode("utf-8", errors="replace")
+
+
 def _read_text(path: Path) -> str | None:
     try:
         if not path.is_file() or path.stat().st_size > MAX_FILE:
             return None
-        with open(path, "r", encoding="utf-8", errors="replace") as fh:
-            return fh.read()
+        with open(path, "rb") as fh:
+            return _decode(fh.read(MAX_FILE + 1))
     except OSError:
         return None
 
@@ -152,24 +165,39 @@ def _norm(text: str) -> str:
 
 
 def _match(infos: list[AchievementInfo], unlocks: dict[str, Unlock]) -> dict[int, Unlock]:
-    """index in infos -> its unlock. By api name, else by normalized display name."""
-    by_norm = {_norm(k): u for k, u in unlocks.items()}
+    """index in infos -> its unlock. By api name, else by normalized display name;
+    each unlock is used by at most one info."""
     out: dict[int, Unlock] = {}
+    used: set[str] = set()
     for i, info in enumerate(infos):
-        u = unlocks.get(info.api_name) if info.api_name else None
-        if u is None:
-            u = by_norm.get(_norm(info.api_name or info.name))
-        if u is not None:
-            out[i] = u
+        if info.api_name and info.api_name in unlocks:
+            out[i] = unlocks[info.api_name]
+            used.add(info.api_name)
+    pool: dict[str, list[str]] = {}
+    for name in unlocks:
+        if name not in used:
+            pool.setdefault(_norm(name), []).append(name)
+    for i, info in enumerate(infos):
+        if i in out or info.api_name:
+            continue
+        names = pool.get(_norm(info.name))
+        if names:
+            out[i] = unlocks[names.pop(0)]
     return out
 
 
+def _keyless_unmatched(infos, unlocks) -> bool:
+    """No api names in the schema and name matching can't place every unlock."""
+    return (bool(infos) and not all(i.api_name for i in infos)
+            and len(_match(infos, unlocks)) < len(unlocks))
+
+
 def summary(infos: list[AchievementInfo], unlocks: dict[str, Unlock]) -> tuple[int, int]:
-    matched = len(_match(infos, unlocks))
-    if infos and all(i.api_name for i in infos):
-        return matched, len(infos)
-    # keyless schema has no api names: the emulator's own count is the honest one
-    return (max(matched, min(len(unlocks), len(infos))) if infos else len(unlocks)), len(infos)
+    if not infos:
+        return len(unlocks), 0
+    if _keyless_unmatched(infos, unlocks):
+        return len(unlocks), len(infos)
+    return len(_match(infos, unlocks)), len(infos)
 
 
 def pretty(api_name: str) -> str:
@@ -178,28 +206,34 @@ def pretty(api_name: str) -> str:
     return text.capitalize() if text else api_name
 
 
-def build_rows(infos: list[AchievementInfo], unlocks: dict[str, Unlock]) -> list[Row]:
-    rows: list[Row] = []
-    if not infos:
-        for u in unlocks.values():
-            rows.append(Row(u.api_name, pretty(u.api_name), "", True, u.unlocked_at,
-                            None, "", ""))
-    else:
-        matched = _match(infos, unlocks)
-        for i, info in enumerate(infos):
-            u = matched.get(i)
-            desc = info.description
-            if info.hidden and u is None:
-                desc = SECRET
-            rows.append(Row(info.api_name, info.name or pretty(info.api_name), desc,
-                            u is not None, u.unlocked_at if u else None, info.percent,
-                            info.icon, info.icon_gray))
-    rows.sort(key=lambda r: (
+def _sort(rows: list[Row]) -> list[Row]:
+    return sorted(rows, key=lambda r: (
         not r.unlocked,
         -(r.unlocked_at.timestamp() if r.unlocked and r.unlocked_at else 0),
         -(r.percent if r.percent is not None else -1),
         r.name.lower()))
-    return rows
+
+
+def build_rows(infos: list[AchievementInfo], unlocks: dict[str, Unlock]) -> list[Row]:
+    pretty_rows = [Row(u.api_name, pretty(u.api_name), "", True, u.unlocked_at, None, "", "")
+                   for u in unlocks.values()]
+    if not infos:
+        return _sort(pretty_rows)
+    if _keyless_unmatched(infos, unlocks):
+        # can't tell which is which: show what was unlocked, then the whole list unmarked
+        rest = [Row(i.api_name, i.name, SECRET if i.hidden else i.description, False, None,
+                    i.percent, i.icon, i.icon_gray, lock_known=False) for i in infos]
+        return _sort(pretty_rows) + sorted(rest, key=lambda r: (
+            -(r.percent if r.percent is not None else -1), r.name.lower()))
+    matched = _match(infos, unlocks)
+    rows = []
+    for i, info in enumerate(infos):
+        u = matched.get(i)
+        desc = SECRET if info.hidden and u is None else info.description
+        rows.append(Row(info.api_name, info.name or pretty(info.api_name), desc,
+                        u is not None, u.unlocked_at if u else None, info.percent,
+                        info.icon, info.icon_gray))
+    return _sort(rows)
 
 
 def card_summary(game: Game, cfg: Config) -> tuple[int, int] | None:
@@ -212,12 +246,18 @@ def card_summary(game: Game, cfg: Config) -> tuple[int, int] | None:
     return (unlocked, total) if (total > 0 or unlocked > 0) else None
 
 
+def _escape(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def _notify(title: str, body: str, icon: Path | None) -> None:
+    """Fire and forget (the session must never wait on it). Servers parse markup: escape."""
     argv = ["notify-send", "--app-name=Game Hub"]
     if icon is not None:
         argv += ["-i", str(icon)]
     try:
-        subprocess.run(argv + [title, body], check=False, timeout=10)
+        subprocess.Popen(argv + [title, _escape(body)], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         pass
 
@@ -234,6 +274,7 @@ class Watcher:
         self._read = read or (lambda: read_unlocks(game, cfg, appid))
         self._notify = notify or _notify
         self.seen: set[str] = set(game.achievements_seen)
+        self._pending = True
 
     def _save(self, names: list[str]) -> None:
         def add(g: Game) -> None:
@@ -245,17 +286,20 @@ class Watcher:
         except (ValueError, TypeError, AttributeError, OSError):
             pass
 
-    def seed(self) -> None:
-        """First time we watch this game: what is already unlocked is not news."""
-        if self.seen:
-            return
-        try:
-            names = list(self._read())
-        except Exception:
-            return
+    def _baseline(self, unlocks: dict[str, Unlock]) -> None:
+        """What is unlocked when we start watching is not news: remember it, say nothing."""
+        names = [n for n in unlocks if n not in self.seen]
+        self.seen.update(names)
         if names:
-            self.seen.update(names)
             self._save(names)
+        self._pending = False
+
+    def seed(self) -> None:
+        self._pending = True
+        try:
+            self._baseline(self._read())
+        except Exception:
+            pass  # the first good poll takes the baseline instead
 
     def _display(self, api_name: str) -> tuple[str, Path | None]:
         if self.appid is None:
@@ -270,6 +314,9 @@ class Watcher:
     def poll(self) -> None:
         try:
             unlocks = self._read()
+            if self._pending:
+                self._baseline(unlocks)
+                return
             fresh = new_unlocks(unlocks, list(self.seen))
         except Exception:
             return

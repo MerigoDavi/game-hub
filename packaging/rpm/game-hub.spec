@@ -39,3 +39,4 @@ rm -rf %{buildroot}%{_datadir}/licenses
 %{_datadir}/game-hub/
 %{_datadir}/applications/io.github.gamehub.desktop
 %{_datadir}/icons/hicolor/scalable/apps/io.github.gamehub.svg
+%{_datadir}/icons/hicolor/scalable/actions/gamehub-trophy-symbolic.svg

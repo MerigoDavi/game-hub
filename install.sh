@@ -18,6 +18,8 @@ escaped_dir="$(printf '%s' "$REPO_DIR" | sed -e 's/[\\&|]/\\&/g')"
 mkdir -p "$APPS_DIR" "$ICON_DIR"
 sed "s|@REPO_DIR@|$escaped_dir|" "$REPO_DIR/data/$APP_ID.desktop" > "$APPS_DIR/$APP_ID.desktop"
 cp "$REPO_DIR/data/$APP_ID.svg" "$ICON_DIR/$APP_ID.svg"
+mkdir -p "$ICON_THEME_DIR/scalable/actions"
+cp "$REPO_DIR/data/icons/hicolor/scalable/actions/gamehub-trophy-symbolic.svg" "$ICON_THEME_DIR/scalable/actions/"
 
 update-desktop-database "$APPS_DIR" 2>/dev/null || true
 gtk-update-icon-cache -f -t "$ICON_THEME_DIR" 2>/dev/null || true

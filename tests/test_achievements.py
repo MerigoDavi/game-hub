@@ -221,3 +221,105 @@ def test_session_without_appid_starts_no_watcher(cfg):
     session.play(g, cfg=cfg, bottles=Bottles(cfg), popen=lambda a, n: type("P", (), {"wait": lambda s: 0})(),
                  power=_NoPower, notify=lambda *a: 1 / 0)
     assert threading.active_count() == before
+
+
+# ---- review round -------------------------------------------------------
+
+def test_utf8_bom_ini_parsed(cfg):
+    g = _game(cfg)
+    p = cfg.drive_c / f"users/Public/Documents/Steam/CODEX/{APPID}/achievements.ini"
+    p.parent.mkdir(parents=True)
+    p.write_bytes(b"\xef\xbb\xbf[A]\r\nAchieved=1\r\nUnlockTime=5\r\n")
+    assert set(ach.read_unlocks(g, cfg, APPID)) == {"A"}
+
+
+def test_utf16_ini_parsed_with_progress_keys(cfg):
+    g = _game(cfg)
+    p = cfg.drive_c / f"users/Public/Documents/Steam/RUNE/{APPID}/achievements.ini"
+    p.parent.mkdir(parents=True)
+    p.write_bytes("[A]\r\nAchieved=1\r\nCurProgress=3\r\nMaxProgress=10\r\nUnlockTime=5\r\n"
+                  .encode("utf-16"))
+    q = cfg.drive_c / f"users/Public/Documents/Steam/CODEX/{APPID}/achievements.ini"
+    q.parent.mkdir(parents=True)
+    q.write_bytes("[B]\nAchieved=1\nUnlockTime=6\n".encode("utf-16-be").join([b"\xfe\xff", b""]))
+    assert set(ach.read_unlocks(g, cfg, APPID)) == {"A", "B"}
+
+
+def test_json_bom_parsed(cfg):
+    g = _game(cfg)
+    p = _goldberg(cfg, {})
+    p.write_bytes(b"\xef\xbb\xbf" + json.dumps({"A": {"earned": True, "earned_time": 7}}).encode())
+    assert set(ach.read_unlocks(g, cfg, APPID)) == {"A"}
+
+
+def test_keyless_unmatched_names_dropped():
+    infos = [_info("", "Primeira vitória"), _info("", "Chefe derrotado"), _info("", "Terceira")]
+    unlocks = {"ACH_WIN_1": Unlock("ACH_WIN_1", datetime(2026, 1, 1)),
+               "ACH_BOSS": Unlock("ACH_BOSS", None)}
+    assert ach.summary(infos, unlocks) == (2, 3)
+    rows = ach.build_rows(infos, unlocks)
+    assert len(rows) == 5
+    assert [r.unlocked for r in rows] == [True, True, False, False, False]
+    assert [r.lock_known for r in rows] == [True, True, False, False, False]
+    assert rows[0].name == "Win 1"
+
+
+def test_keyless_name_collision_cannot_inflate():
+    infos = [_info("", "Win!"), _info("", "WIN")]
+    unlocks = {"WIN": Unlock("WIN", None)}
+    assert ach.summary(infos, unlocks) == (1, 2)
+    rows = ach.build_rows(infos, unlocks)
+    assert sum(r.unlocked for r in rows) == 1 and len(rows) == 2
+
+
+def test_row_icon_found_the_way_the_dialog_does(tmp_path):
+    from gamehub.core import steamschema as ss
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 8
+    url = "https://cdn.steamstatic.com/a.png"
+    row = ach.Row("A", "A", "", True, None, None, url, "")
+    assert ach.row_icon_url(row) == url
+    ss.download_icon(url, tmp_path, lambda u: png)
+    assert ss.icon_path(ach.row_icon_url(row), tmp_path) is not None
+    locked = ach.Row("A", "A", "", False, None, None, url, url + "g")
+    assert ach.row_icon_url(locked) == url + "g"
+
+
+def test_watcher_baseline_silent_even_when_seen_nonempty(cfg):
+    g = _game(cfg)
+    g.achievements_seen = ["A"]
+    Library(cfg.library_file).update_game("g", lambda x: x.achievements_seen.append("A"))
+    sent = []
+    cur = {"A": Unlock("A", None), "B": Unlock("B", None)}
+    w = Watcher(g, cfg, read=lambda: cur, notify=lambda *a: sent.append(a))
+    w.seed()
+    w.poll()
+    assert sent == []
+    lib = Library(cfg.library_file)
+    lib.load()
+    assert lib.get("g").achievements_seen == ["A", "B"]
+
+
+def test_watcher_failed_seed_baselines_at_first_good_poll(cfg):
+    g = _game(cfg)
+    calls = []
+
+    def read():
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError
+        return {"OLD": Unlock("OLD", None)} if len(calls) == 2 else {
+            "OLD": Unlock("OLD", None), "NEW": Unlock("NEW", None)}
+    sent = []
+    w = Watcher(g, cfg, read=read, notify=lambda t, b, i: sent.append(b))
+    w.seed()
+    w.poll()
+    assert sent == []
+    w.poll()
+    assert sent == ["New"]
+
+
+def test_notify_body_is_markup_escaped(monkeypatch):
+    seen = []
+    monkeypatch.setattr(ach.subprocess, "Popen", lambda argv, **kw: seen.append(argv))
+    ach._notify("T", "A <b>&</b>", None)
+    assert seen[0][-1] == "A &lt;b&gt;&amp;&lt;/b&gt;"

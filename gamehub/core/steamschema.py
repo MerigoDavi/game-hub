@@ -73,11 +73,11 @@ def _info_from(raw) -> AchievementInfo | None:
         return None
 
 
-def _load(appid: int, cache_dir: Path) -> tuple[float, list[AchievementInfo]] | None:
+def _load(appid: int, cache_dir: Path) -> tuple[float, list[AchievementInfo], bool] | None:
     try:
         data = json.loads((Path(cache_dir) / f"{appid}.json").read_text(encoding="utf-8"))
         items = [i for i in map(_info_from, data["items"]) if i is not None]
-        return float(data["fetched"]), items
+        return float(data["fetched"]), items, data.get("keyed") is True
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -118,8 +118,10 @@ class _Community(HTMLParser):
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if tag == "div":
-            if self._row is None and "achieveRow" in (a.get("class") or "").split():
-                self._row, self._depth = {}, 1
+            if "achieveRow" in (a.get("class") or "").split():
+                if self._row is not None:  # previous row never closed
+                    self.rows.append(self._row)
+                self._row, self._depth, self._field = {}, 1, None
                 return
             if self._row is not None:
                 self._depth += 1
@@ -179,25 +181,29 @@ def fetch(appid: int, *, key: str | None, fetch: Callable[[str], bytes],
     any network error falls back to the cache, or []. Never raises, never logs URLs."""
     cache_dir = Path(cache_dir)
     got = _load(appid, cache_dir)
-    if got and now() - got[0] < TTL:
+    if got and now() - got[0] < TTL and (got[2] or not key):
         return got[1]
-    try:
-        if key:
+    infos, keyed = [], False
+    if key:
+        try:
             infos = _parse_api(fetch(SCHEMA_URL.format(
                 key=urllib.parse.quote(key, safe=""), appid=appid, lang=lang)))
-        else:
+            keyed = bool(infos)
+        except Exception:
+            log.debug("keyed schema fetch failed for %s", appid)  # e.g. 403: try the page
+    if not infos:
+        try:
             infos = _parse_community(fetch(COMMUNITY_URL.format(appid=appid, lang=lang)))
-        if not infos:
-            raise ValueError("empty schema")
-    except Exception:
-        log.debug("achievement schema fetch failed for %s", appid)
+        except Exception:
+            log.debug("achievement schema fetch failed for %s", appid)
+    if not infos:
         return got[1] if got else []
     try:
         _merge_percent(infos, fetch(PERCENT_URL.format(appid=appid)))
     except Exception:
         log.debug("global percentages unavailable for %s", appid)
     try:
-        payload = {"fetched": now(), "items": [i.__dict__ for i in infos]}
+        payload = {"fetched": now(), "keyed": keyed, "items": [i.__dict__ for i in infos]}
         _atomic_write(cache_dir / f"{appid}.json", json.dumps(payload).encode("utf-8"))
     except OSError:
         pass
@@ -249,5 +255,13 @@ def download_icon(url: str, cache_dir: Path, fetch: Callable[[str], bytes]) -> P
         return None
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 def icon_fetch(url: str) -> bytes:
-    return urlopen_get(url, MAX_ICON)
+    """Icons come straight from the allowed host: a redirect is an error."""
+    req = urllib.request.Request(url, headers={"User-Agent": "game-hub"})
+    with urllib.request.build_opener(_NoRedirect).open(req, timeout=_TIMEOUT) as resp:
+        return resp.read(MAX_ICON + 1)

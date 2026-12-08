@@ -347,3 +347,18 @@ def test_achievements_seen_tolerates_bad_types(tmp_path):
     lib.load()
     assert lib.get("g").achievements_seen == [] and lib.get("h").achievements_seen == []
     assert lib.get("i").achievements_seen == ["a"]
+
+
+def test_save_keeps_disk_only_achievements_seen(tmp_path):
+    from gamehub.core.library import Game, Library
+    p = tmp_path / "lib.json"
+    lib = Library(p)
+    lib.add(Game(id="g", name="G", bottle="J", program_name="G", exe_path="", install_dir="",
+                 kind="portable", achievements_seen=["a"]))
+    lib.save()
+    Library(p).update_game("g", lambda g: g.achievements_seen.append("b"))
+    lib.get("g").achievements_seen.append("c")  # stale memory: has a, c
+    lib.save()
+    fresh = Library(p)
+    fresh.load()
+    assert fresh.get("g").achievements_seen == ["a", "b", "c"]

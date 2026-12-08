@@ -175,6 +175,9 @@ class Library:
                 game.playtime_s = max(game.playtime_s, other.playtime_s)
                 stamps = [t for t in (game.last_played, other.last_played) if t]
                 game.last_played = max(stamps) if stamps else None
+                # never lose a notified unlock: ordered union, disk first
+                game.achievements_seen = list(dict.fromkeys(
+                    other.achievements_seen + game.achievements_seen))
             self._write({**disk_meta, **self.meta}, self._games)
 
     def update_game(self, game_id: str, fn: Callable[[Game], None]) -> Game | None:
