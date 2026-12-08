@@ -1314,7 +1314,8 @@ class MainWindow(Adw.ApplicationWindow):
                                   if isinstance(self.lib.meta.get("update_check"), str) else None,
                                   now=now)
             if updates.due(self.lib.meta.get("update_check"), now):
-                self.lib.set_meta("update_check", now.isoformat())  # only after an attempt
+                stamp = now.isoformat()  # only after an attempt; written on the UI thread
+                GLib.idle_add(lambda: self.lib.set_meta("update_check", stamp) or False)
             if found:
                 GLib.idle_add(self._offer_update, *found)
         except Exception:
