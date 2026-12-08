@@ -483,6 +483,32 @@ class Shelf(Gtk.ScrolledWindow):
         for gid in self._ach_boxes:
             self._show_ach(gid)
 
+    def scroll_to(self, game_id: str) -> None:
+        """Smoothly scroll so the game's card sits in the middle of the view. Waits for a
+        closing dialog to give focus back first, so that cannot scroll it away again."""
+        GLib.timeout_add(260, self._scroll_to, game_id)
+
+    def _scroll_to(self, game_id: str) -> bool:
+        card = self._cards.get(game_id)
+        if card is None or not card.get_mapped():
+            return False
+        ok, rect = card.compute_bounds(self._box)
+        if not ok:
+            return False
+        if self.layout == "shelf":
+            adj, pos, size = self.get_hadjustment(), rect.get_x(), rect.get_width()
+        else:
+            adj, pos, size = self.get_vadjustment(), rect.get_y(), rect.get_height()
+        page = adj.get_page_size()
+        target = max(adj.get_lower(),
+                     min(pos + size / 2 - page / 2, adj.get_upper() - page))
+        self._scroll_anim = Adw.TimedAnimation(
+            widget=self, value_from=adj.get_value(), value_to=target, duration=450,
+            easing=Adw.Easing.EASE_OUT_CUBIC,
+            target=Adw.PropertyAnimationTarget.new(adj, "value"))
+        self._scroll_anim.play()
+        return False
+
     def _refocus(self, game_id: str) -> bool:
         play = self._add_btn if game_id == ADD_KEY else self._plays.get(game_id)
         if play is not None:

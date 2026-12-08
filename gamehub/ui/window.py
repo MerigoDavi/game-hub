@@ -1367,9 +1367,7 @@ class MainWindow(Adw.ApplicationWindow):
         """Select a game and bring its card into view."""
         self.shelf.select(gid, emit=False)
         self.select(gid)
-        play = self.shelf._plays.get(gid)
-        if play is not None and play.get_mapped():
-            play.grab_focus()  # scrolls the card into view
+        self.shelf.scroll_to(gid)
 
     def pick_random(self) -> None:
         """Select a random installed game (one not already selected when possible)."""
