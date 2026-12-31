@@ -352,10 +352,16 @@ def run_install(
                 if kind:
                     args = silent_args(kind, bottles.host_to_win(plan.target_dir))
             before = _snapshot_exes(cfg.drive_c)
-            proc = bottles.run_exe(staged_exe, args)
-            _wait_with_progress(proc, wait, plan.target_dir, progress,
-                                bottles=bottles, stall=not interactive and bool(args), cfg=cfg,
-                                cancel=cancel)
+            proc = bottles.run_installer(staged_exe, args)
+            try:
+                _wait_with_progress(proc, wait, plan.target_dir, progress,
+                                    bottles=bottles, stall=not interactive and bool(args),
+                                    cfg=cfg, cancel=cancel)
+            finally:
+                try:
+                    bottles.forget_installers()
+                except OSError:
+                    pass  # a leftover entry is dropped by the next install
         else:
             progress(_("Copiando…"), None)
             plan.target_dir.parent.mkdir(parents=True, exist_ok=True)

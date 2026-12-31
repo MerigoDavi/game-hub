@@ -35,6 +35,15 @@ class FakeBottles(Bottles):
         self.on_run = on_run
         self.runs = []
         self.added = []
+        self.muted = 0
+        self.forgotten = 0
+
+    def run_installer(self, exe, args):
+        self.muted += 1
+        return self.run_exe(exe, args)
+
+    def forget_installers(self):
+        self.forgotten += 1
 
     def run_exe(self, exe, args):
         self.runs.append((exe, list(args)))
@@ -199,6 +208,25 @@ def test_install_unknown_type_is_interactive(cfg, lib, tmp_path):
     plan = plan_install(installer_src(tmp_path, b"nothing"), "Obra Dinn", cfg, lib)
     run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
     assert b.runs[0][1] == []
+
+
+def test_installer_runs_muted_and_is_forgotten_after(cfg, lib, tmp_path):
+    def on_run(exe, args):
+        mkfile(cfg.drive_c / "Games" / "Obra Dinn" / "Obra.exe")
+
+    b = FakeBottles(cfg, on_run)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    assert b.muted == 1
+    assert b.forgotten == 1
+
+
+def test_failed_installer_is_still_forgotten(cfg, lib, tmp_path):
+    b = FakeBottles(cfg)
+    plan = plan_install(installer_src(tmp_path), "Obra Dinn", cfg, lib)
+    with pytest.raises(InstallFailed):
+        run_install(plan, cfg=cfg, lib=lib, bottles=b, progress=lambda m, n: None)
+    assert b.forgotten == 1
 
 
 def test_install_finds_exe_outside_target(cfg, lib, tmp_path):

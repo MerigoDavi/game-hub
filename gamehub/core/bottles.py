@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import re
 import os
 import shutil
@@ -14,6 +15,10 @@ from gamehub.core.components import parse_runner_list
 from gamehub.i18n import _
 
 CLI = ["flatpak", "run", "--command=bottles-cli", "com.usebottles.bottles"]
+
+# Installers run as a temporary program with Wine's audio drivers disabled.
+INSTALLER_PREFIX = "Game Hub instalador - "
+MUTE_ENV = {"WINEDLLOVERRIDES": "winepulse.drv=d;winealsa.drv=d;wineoss.drv=d"}
 
 
 class BottlesError(RuntimeError):
@@ -46,6 +51,14 @@ class Bottles:
         self.cfg = cfg
         self._run = runner
         self._popen = popen
+
+    def for_game(self, game) -> "Bottles":
+        """The Bottles for the game's own bottle (a game may live outside the default one,
+        e.g. to use another Wine runner). Same object when it is the default bottle."""
+        bottle = getattr(game, "bottle", None)
+        if not bottle or bottle == self.cfg.bottle:
+            return self
+        return Bottles(dataclasses.replace(self.cfg, bottle=bottle), self._run, self._popen)
 
     def add_program(self, name: str, exe: Path) -> None:
         argv = CLI + ["add", "-b", self.cfg.bottle, "-n", name, "-p", str(exe)]
@@ -84,6 +97,31 @@ class Bottles:
     def run_exe(self, exe: Path, args: list[str]) -> subprocess.Popen:
         argv = CLI + ["run", "-b", self.cfg.bottle, "-e", str(exe)] + list(args)
         return self._spawn(argv, Path(exe).stem)
+
+    def run_installer(self, exe: Path, args: list[str]) -> subprocess.Popen:
+        """Run an installer with Wine audio off, so repack music stays quiet.
+
+        `run -e` ignores per-run environment, so the installer goes in as a
+        temporary program carrying MUTE_ENV; forget_installers() drops it.
+        If that can't be set up, the installer still runs, just with sound."""
+        name = INSTALLER_PREFIX + Path(exe).stem
+        try:
+            self.forget_installers()  # leftovers from a run that crashed
+            self.add_program(name, exe)
+            if not self.set_program_options(name, {"environment": dict(MUTE_ENV)}):
+                raise BottlesError("installer program not registered")
+        except (BottlesError, OSError, subprocess.SubprocessError):
+            return self.run_exe(exe, args)
+        return self._spawn(self.run_argv(name, args), Path(exe).stem)
+
+    def forget_installers(self) -> None:
+        data = self._load()
+        progs = data.get("External_Programs") or {}
+        keep = {k: v for k, v in progs.items()
+                if not str(v.get("name", "")).startswith(INSTALLER_PREFIX)}
+        if len(keep) != len(progs):
+            data["External_Programs"] = keep
+            self._write(data)
 
     def _load(self) -> dict:
         try:

@@ -188,3 +188,73 @@ def test_write_refuses_unreadable_bottle_yml(cfg):
     with pytest.raises(OSError):
         b._write({"Parameters": {}})
     assert cfg.bottle_yml.read_text(encoding="utf-8") == "{{{ not yaml"
+
+
+def test_for_game_same_or_missing_bottle_is_self(cfg):
+    b, _, _ = make(cfg)
+
+    class G:
+        bottle = "Jogos"
+    assert b.for_game(G()) is b
+    G.bottle = ""
+    assert b.for_game(G()) is b
+
+
+def test_for_game_other_bottle_targets_it(cfg):
+    b, calls, _ = make(cfg)
+
+    class G:
+        bottle = "Sulfur"
+    other = b.for_game(G())
+    assert other.cfg.bottle == "Sulfur"
+    assert other.cfg.drive_c == cfg.bottles_root / "Sulfur" / "drive_c"
+    assert other.cfg.data_dir == cfg.data_dir
+    other.stop()
+    assert calls == [CLI + ["stop", "-b", "Sulfur"]]
+    assert b.cfg.bottle == "Jogos"
+
+
+def _make_registering(cfg, add_rc=0):
+    """Like make(), but `bottles-cli add` really registers the program in bottle.yml."""
+    calls, pcalls = [], []
+    shutil.copy(SAMPLE, cfg.bottle_yml)
+
+    def runner(argv):
+        calls.append(argv)
+        if "add" in argv and add_rc == 0:
+            data = yaml.safe_load(cfg.bottle_yml.read_text())
+            name, path = argv[argv.index("-n") + 1], argv[argv.index("-p") + 1]
+            data["External_Programs"]["new-id"] = {"name": name, "path": path}
+            cfg.bottle_yml.write_text(yaml.safe_dump(data))
+        return subprocess.CompletedProcess(argv, add_rc, "", "boom")
+
+    def popen(argv, **kw):
+        pcalls.append((argv, kw))
+        return "PROC"
+
+    return Bottles(cfg, runner, popen), calls, pcalls
+
+
+def test_run_installer_runs_a_muted_temporary_program(cfg):
+    from gamehub.core.bottles import INSTALLER_PREFIX, MUTE_ENV
+    b, _, pcalls = _make_registering(cfg)
+    assert b.run_installer(Path("/a/setup.exe"), ["/S"]) == "PROC"
+    name = INSTALLER_PREFIX + "setup"
+    entry = next(v for v in b.programs().values() if v["name"] == name)
+    assert entry["environment"] == MUTE_ENV
+    assert "winepulse.drv=d" in MUTE_ENV["WINEDLLOVERRIDES"]
+    assert pcalls[0][0] == b.run_argv(name, ["/S"])
+
+
+def test_forget_installers_removes_only_the_temporary_programs(cfg):
+    b, _, _ = _make_registering(cfg)
+    b.run_installer(Path("/a/setup.exe"), [])
+    b.forget_installers()
+    names = {v["name"] for v in b.programs().values()}
+    assert names == {"Am I Nima", "Return of the Obra Dinn"}
+
+
+def test_run_installer_falls_back_to_plain_run_when_register_fails(cfg):
+    b, _, pcalls = _make_registering(cfg, add_rc=1)
+    b.run_installer(Path("/a/setup.exe"), ["/S"])
+    assert pcalls[0][0] == CLI + ["run", "-b", "Jogos", "-e", "/a/setup.exe", "/S"]
