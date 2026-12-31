@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -59,7 +60,11 @@ def clean_name(raw: str) -> str:
 
 
 def safe_folder_name(name: str) -> str:
-    s = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]', "", name)
+    """Plain-ASCII folder name: repack tools (FitGirl's unarc) fail on paths with ™ or accents."""
+    s = re.sub(r"[\u2122\u00ae\u00a9]", "", name)  # ™ ® ©: NFKD would turn ™ into "TM"
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
+    s = re.sub(r'[<>:"/\\|?*\x00-\x1f\x7f]', "", s)
+    s = re.sub(r" {2,}", " ", s)
     s = s.strip().rstrip(". ").strip()
     return s or "Jogo"
 

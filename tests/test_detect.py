@@ -30,6 +30,14 @@ def test_safe_folder_name():
     assert safe_folder_name("a.b. ") == "a.b"
 
 
+def test_safe_folder_name_is_plain_ascii():
+    # repack tools (FitGirl unarc) break on paths with symbols like ™
+    assert safe_folder_name("NieR Replicant™ ver.1.22474487139") == "NieR Replicant ver.1.22474487139"
+    assert safe_folder_name("Pokémon® Ação © 2") == "Pokemon Acao 2"
+    assert safe_folder_name("Jogo ★ Estrela") == "Jogo Estrela"
+    assert safe_folder_name("ゲーム") == "Jogo"
+
+
 def test_inno_detected(tmp_path):
     exe = tmp_path / "x.exe"
     exe.write_bytes(INNO)
