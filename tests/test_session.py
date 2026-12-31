@@ -96,3 +96,39 @@ def test_play_survives_corrupt_library(cfg):
     res = session.play(g, cfg=cfg, bottles=Bottles(cfg), popen=_popen(clock, 60),
                        clock=clock, power=lambda: FakePower([]))
     assert res.seconds == 60
+
+
+def _other_bottle_game(cfg):
+    root = cfg.bottles_root / "Sulfur" / "drive_c"
+    g = Game(id="s", name="S", bottle="Sulfur", program_name="SULFUR",
+             exe_path=str(root / "Games/S/S.exe"), install_dir=str(root / "Games/S"),
+             kind="portable")
+    lib = Library(cfg.library_file)
+    lib.add(g)
+    lib.save()
+    return g
+
+
+def test_launch_argv_uses_the_games_own_bottle(cfg):
+    g = _other_bottle_game(cfg)
+    assert session.launch_argv(g, Bottles(cfg))[-4:] == ["-b", "Sulfur", "-p", "SULFUR"]
+
+
+def test_play_runs_in_the_games_own_bottle(cfg):
+    g, clock, seen = _other_bottle_game(cfg), Clock(), []
+
+    class Proc:
+        def wait(self):
+            clock.t += 60
+            return 0
+
+    def popen(argv, name):
+        seen.append(argv)
+        return Proc()
+
+    session.play(g, cfg=cfg, bottles=Bottles(cfg), popen=popen, clock=clock,
+                 power=lambda: FakePower([]))
+    assert seen[0][-4:] == ["-b", "Sulfur", "-p", "SULFUR"]
+    lib = Library(cfg.library_file)
+    lib.load()
+    assert lib.get("s").playtime_s == 60

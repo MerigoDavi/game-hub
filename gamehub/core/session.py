@@ -24,8 +24,13 @@ class SessionResult:
     quick_exit: bool
 
 
+def _for_game(bottles, game: Game):
+    for_game = getattr(bottles, "for_game", None)
+    return for_game(game) if for_game else bottles
+
+
 def launch_argv(game: Game, bottles: Bottles) -> list[str]:
-    return bottles.run_argv(game.program_name, launch_args(game),
+    return _for_game(bottles, game).run_argv(game.program_name, launch_args(game),
                             offline=game.settings.offline)
 
 
@@ -36,6 +41,8 @@ def play(game: Game, *, cfg: Config, bottles: Bottles,
          power: Callable[[], object] = PowerHold,
          notify: Callable[..., None] | None = None,
          watch_interval: float = 5.0) -> SessionResult:
+    bottles = _for_game(bottles, game)
+    cfg = bottles.cfg if isinstance(bottles, Bottles) else cfg  # the game's bottle: its drive_c
     spawn = popen or bottles._spawn
     start = clock()
     stop, watcher_thread = threading.Event(), None

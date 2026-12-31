@@ -1208,3 +1208,114 @@ msgstr "Bottle tuned for maximum performance"
 
 #~ msgid "Visualização"
 #~ msgstr "View"
+
+msgid "A Steam não está aberta, ou este jogo não está na sua conta."
+msgstr "Steam isn't open, or this game isn't on your account."
+
+msgid "A Steam recusou a conexão de conquistas."
+msgstr "Steam refused the achievements connection."
+
+msgid "Este jogo não tem conquistas na Steam."
+msgstr "This game has no Steam achievements."
+
+msgid "Conquista desconhecida: {name}"
+msgstr "Unknown achievement: {name}"
+
+msgid "A Steam recusou: {name}"
+msgstr "Steam refused: {name}"
+
+msgid "A Steam não salvou as mudanças."
+msgstr "Steam didn't save the changes."
+
+msgid "Erro: {name}"
+msgstr "Error: {name}"
+
+msgid "A Steam não respondeu. Ela está aberta e conectada?"
+msgstr "Steam didn't answer. Is it open and online?"
+
+msgid ""
+"Não achei a biblioteca da Steam (libsteam_api.so). Instale qualquer versão do "
+"Proton pela Steam."
+msgstr ""
+"Couldn't find Steam's library (libsteam_api.so). Install any Proton version "
+"through Steam."
+
+msgid "A Steam demorou demais para responder."
+msgstr "Steam took too long to answer."
+
+msgid "Falhou."
+msgstr "Failed."
+
+msgid "Desbloquear conquistas"
+msgstr "Unlock achievements"
+
+msgid ""
+"Marca conquistas na sua conta Steam, como se o jogo as tivesse desbloqueado. "
+"A Steam precisa estar aberta e o jogo fechado."
+msgstr ""
+"Marks achievements on your Steam account as if the game had unlocked them. "
+"Steam must be open and the game closed."
+
+msgid "Jogos instalados pela Steam"
+msgstr "Games installed through Steam"
+
+msgid "Nenhum jogo da Steam encontrado"
+msgstr "No Steam games found"
+
+msgid "Outro jogo da sua conta"
+msgstr "Another game on your account"
+
+msgid ""
+"O número do jogo aparece no endereço da loja: store.steampowered.com/app/"
+"NÚMERO"
+msgstr ""
+"The game's number is in its store address: store.steampowered.com/app/NUMBER"
+
+msgid "Appid"
+msgstr "Appid"
+
+msgid "Digite só o número do jogo."
+msgstr "Type only the game's number."
+
+msgid "Salvar na Steam"
+msgstr "Save to Steam"
+
+msgid "Não deu para ler as conquistas"
+msgstr "Couldn't read the achievements"
+
+msgid "{done} de {total} desbloqueadas na sua conta."
+msgstr "{done} of {total} unlocked on your account."
+
+msgid "Desbloquear {n} conquista"
+msgid_plural "Desbloquear {n} conquistas"
+msgstr[0] "Unlock {n} achievement"
+msgstr[1] "Unlock {n} achievements"
+
+msgid "Bloquear de novo {n} conquista"
+msgid_plural "Bloquear de novo {n} conquistas"
+msgstr[0] "Re-lock {n} achievement"
+msgstr[1] "Re-lock {n} achievements"
+
+msgid "Salvar na sua conta Steam?"
+msgstr "Save to your Steam account?"
+
+msgid "Salvo na Steam."
+msgstr "Saved to Steam."
+
+msgid "Desbloquear conquistas Steam"
+msgstr "Unlock Steam achievements"
+
+msgid "Salvar"
+msgstr "Save"
+
+msgid "Recomendadas"
+msgstr "Recommended"
+
+msgid "Você já tem estas no Game Hub. Já vêm marcadas: é só salvar."
+msgstr "You already have these in Game Hub. They come checked: just save."
+
+msgid "No Game Hub desde {date}"
+msgstr "In Game Hub since {date}"
+
+msgid "Desbloqueada no Game Hub"
+msgstr "Unlocked in Game Hub"

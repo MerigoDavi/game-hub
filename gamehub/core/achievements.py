@@ -218,9 +218,11 @@ def _game_sources(game: Game):
         yield d / "SteamData" / "user_stats.ini", _parse_user_stats
 
 
-def read_unlocks(game: Game, cfg: Config, appid: int) -> dict[str, Unlock]:
+def read_unlocks(game: Game | None, cfg: Config, appid: int) -> dict[str, Unlock]:
+    """Unlocks recorded in the bottle for this appid, plus the game folder's own (if given).
+    The bottle's files outlive an uninstall."""
     found: dict[str, Unlock] = {}
-    for path, parse in (*_sources(cfg.drive_c, appid), *_game_sources(game)):
+    for path, parse in (*_sources(cfg.drive_c, appid), *(_game_sources(game) if game else ())):
         text = _read_text(path)
         if text is None:
             continue

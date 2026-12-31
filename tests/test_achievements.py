@@ -448,3 +448,10 @@ def test_secret_row_keeps_real_text_for_reveal():
     assert r.description == "Conquista secreta" and r.hidden_text == "Beat the boss"
     (r,) = ach.build_rows(infos, {"S": Unlock("S", None)})
     assert r.description == "Beat the boss" and r.hidden_text == ""
+
+
+
+def test_read_unlocks_without_game_reads_bottle(cfg):
+    """An uninstalled game's unlocks still live in the bottle."""
+    _goldberg(cfg, {"A": {"earned": True, "earned_time": 1}}, folder="GSE Saves")
+    assert set(ach.read_unlocks(None, cfg, APPID)) == {"A"}

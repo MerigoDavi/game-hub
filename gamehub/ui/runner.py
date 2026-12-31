@@ -39,7 +39,7 @@ class GameRunner:
             return
         # A second copy of some games (e.g. Unity) hangs forever with no window, and a
         # hung first copy shows nothing: say so and offer "Forçar abrir".
-        if game.id in self.running or game_process_running(game.exe_path, self.bottles.cfg):
+        if game.id in self.running or game_process_running(game.exe_path, self.bottles.for_game(game).cfg):
             self.on_already_open(game)
             return
         self.running.add(game.id)
@@ -57,7 +57,10 @@ class GameRunner:
         self.on_change()
 
         def work() -> None:
-            ok = force_stop(self.bottles)
+            own = self.bottles.for_game(game)
+            if own is not self.bottles:  # games in the default bottle must close too
+                self.bottles.stop()
+            ok = force_stop(own)
             GLib.idle_add(self._forced, game, ok)
         threading.Thread(target=work, daemon=True).start()
 

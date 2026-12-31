@@ -117,3 +117,19 @@ def test_launch_play_failure_notifies(cfg):
     rc = launch.main(["am-i-nima"], cfg=cfg, is_running=lambda exe, c: False,
                      play=boom, notify=msgs.append)
     assert rc == 1 and msgs == ["Não foi possível abrir Am I Nima."]
+
+
+def test_launch_checks_running_in_the_games_own_bottle(cfg):
+    lib = Library(cfg.library_file)
+    root = cfg.bottles_root / "Sulfur" / "drive_c"
+    lib.add(Game(id="sulfur", name="SULFUR", bottle="Sulfur", program_name="SULFUR",
+                 exe_path=str(root / "Games/SULFUR/Sulfur.exe"),
+                 install_dir=str(root / "Games/SULFUR"), kind="portable"))
+    lib.save()
+    calls, seen = {}, []
+    launch.main(["sulfur"], cfg=cfg,
+                is_running=lambda exe, c: (seen.append(c.drive_c), True)[1],
+                play=_fake_play(calls), notify=lambda m: None, ask_force=lambda m: True,
+                force=lambda b: (seen.append(b.cfg.bottle), True)[1])
+    assert seen == [root, "Sulfur"]
+    assert calls["argv"][-4:] == ["-b", "Sulfur", "-p", "SULFUR"]

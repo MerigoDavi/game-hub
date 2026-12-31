@@ -57,12 +57,13 @@ def main(argv: list[str], *, cfg: Config | None = None,
     if game is None:
         notify(_("Jogo não encontrado na biblioteca do Game Hub."))
         return 1
-    if is_running(game.exe_path, cfg):
+    game_bottles = Bottles(cfg).for_game(game)
+    if is_running(game.exe_path, game_bottles.cfg):
         # offer "Forçar abrir": a hung copy shows no window at all
         if not ask_force(_("{name} já está aberto. Se travou, use Forçar abrir: "
                           "fecha tudo o que estiver rodando e abre só ele.").format(name=game.name)):
             return 0
-        if not force(Bottles(cfg)):
+        if not force(game_bottles):
             notify(_("Não foi possível fechar os jogos abertos."))
             return 1
     try:

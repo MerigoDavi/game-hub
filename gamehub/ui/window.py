@@ -39,6 +39,7 @@ from gamehub.ui.add_dialog import AddDialog, ArtFetch
 from gamehub.ui.hero import Hero, KenBurnsPicture
 from gamehub.ui.bottle_dialog import BottleDialog
 from gamehub.ui.achievements_dialog import AchievementsDialog
+from gamehub.ui.steam_unlock_dialog import SteamUnlockDialog
 from gamehub.ui.diagnose_dialog import DiagnoseDialog
 from gamehub.ui.properties_dialog import PropertiesDialog
 from gamehub.core import monitor
@@ -132,6 +133,7 @@ class MainWindow(Adw.ApplicationWindow):
             lang_menu.append(label, f"win.language('{value}')")
         menu = Gio.Menu()
         menu.append_submenu(_("Idioma"), lang_menu)
+        menu.append(_("Desbloquear conquistas Steam"), "win.steam-unlock")
         menu.append(_("Testar controle"), "win.test-controller")
         menu.append(_("Preferências da garrafa"), "app.bottle-prefs")
         menu.append(_("Sobre"), "app.about")
@@ -161,6 +163,10 @@ class MainWindow(Adw.ApplicationWindow):
                                tooltip_text=_("Modo sofá (F11)"))
         couch_btn.connect("clicked", lambda *_: self.couch.toggle())
         header.pack_end(couch_btn)
+        steam_unlock = Gio.SimpleAction.new("steam-unlock", None)
+        steam_unlock.connect("activate", lambda *_: SteamUnlockDialog(
+            self.cfg, self.toast, self._earned_in_hub).present(self))
+        self.add_action(steam_unlock)
         test_pad = Gio.SimpleAction.new("test-controller", None)
         test_pad.connect("activate", lambda *_: self.open_controller_test())
         self.add_action(test_pad)
@@ -896,7 +902,8 @@ class MainWindow(Adw.ApplicationWindow):
                 private.load()
                 game = private.get(gid)
                 if game is not None:
-                    warnings = uninstall(game, cfg=self.cfg, lib=private, bottles=self.bottles,
+                    own = self.bottles.for_game(game)  # its bottle: drive_c, program entry
+                    warnings = uninstall(game, cfg=own.cfg, lib=private, bottles=own,
                                          delete_saves=delete_saves)
             except Exception as exc:
                 warnings = [_("Falha ao desinstalar: {error}").format(error=exc)]
@@ -1039,7 +1046,7 @@ class MainWindow(Adw.ApplicationWindow):
         game = self.lib.get(gid)
         if game is None:
             return
-        dirs = saves.guess_save_dirs(game, self.cfg)
+        dirs = saves.guess_save_dirs(game, self._cfg_for(game))
         if not dirs:
             self.toast(_("Nenhum save encontrado"))
             return
@@ -1052,7 +1059,7 @@ class MainWindow(Adw.ApplicationWindow):
             except GLib.Error:
                 return
             if gfile and gfile.get_path():
-                dest, cfg = Path(gfile.get_path()), self.cfg
+                dest, cfg = Path(gfile.get_path()), self._cfg_for(game)
                 self._saves_run(lambda: saves.export_zip(dirs, dest, cfg.drive_c, game),
                                 lambda n: ngettext("Saves exportados ({n} arquivo)",
                                                  "Saves exportados ({n} arquivos)", n).format(n=n))
@@ -1062,7 +1069,7 @@ class MainWindow(Adw.ApplicationWindow):
         if gid in self._saves_busy:
             self.toast(_("Aguarde a importação terminar"))
             return True
-        if self.runner.is_running(gid) or game_process_running(game.exe_path, self.cfg):
+        if self.runner.is_running(gid) or game_process_running(game.exe_path, self._cfg_for(game)):
             self.toast(_("Feche o jogo antes de importar"))
             return True
         return self._refuse_if_busy()
@@ -1070,7 +1077,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _start_import(self, gid: str, game, src) -> None:
         if self._import_blocked(gid, game):
             return
-        cfg = self.cfg
+        cfg = self._cfg_for(game)
         self._saves_run(
             lambda: saves.import_any(src, game, cfg, saves.backup_dir_for(game, cfg)),
             lambda r: _("Saves importados. Backup do anterior guardado."), gid)
@@ -1078,7 +1085,7 @@ class MainWindow(Adw.ApplicationWindow):
     def _start_restore(self, gid: str, game, backup) -> None:
         if self._import_blocked(gid, game):
             return
-        cfg = self.cfg
+        cfg = self._cfg_for(game)
         self._saves_run(lambda: saves.restore_backup(backup, game, cfg),
                         lambda r: _("Backup restaurado. O estado anterior ficou guardado."), gid)
 
@@ -1110,7 +1117,7 @@ class MainWindow(Adw.ApplicationWindow):
         game = self.lib.get(gid)
         if game is None or self._import_blocked(gid, game):
             return
-        backups = saves.list_backups(game, self.cfg)
+        backups = saves.list_backups(game, self._cfg_for(game))
         if not backups:
             self.toast(_("Ainda não há backup deste jogo"))
             return
@@ -1129,6 +1136,10 @@ class MainWindow(Adw.ApplicationWindow):
             gid, game, backups[drop.get_selected()]) if r == "restore" else None)
         alert.present(self)
 
+    def _cfg_for(self, game):
+        """Config pointing at the game's own bottle (its drive_c); the default when None."""
+        return self.bottles.for_game(game).cfg if game is not None else self.cfg
+
     def open_properties(self, game_id: str) -> None:
         game = self.lib.get(game_id)
         if game is None:
@@ -1137,7 +1148,7 @@ class MainWindow(Adw.ApplicationWindow):
             self.toast(_("Feche o jogo para mudar as propriedades"))
             return
         if game.settings == GameSettings():  # never saved here: show what Bottles has
-            entry = next((e for e in self.bottles.programs().values()
+            entry = next((e for e in self.bottles.for_game(game).programs().values()
                           if isinstance(e, dict) and e.get("name") == game.program_name), None)
             if entry is not None:
                 game = dataclasses.replace(game, settings=settings_from_program(entry))
@@ -1158,10 +1169,11 @@ class MainWindow(Adw.ApplicationWindow):
         if game is None:
             return
         name, opts = game.program_name, program_options(settings)
+        own = self.bottles.for_game(game)
 
         def work() -> None:
             try:
-                ok = self.bottles.set_program_options(name, opts)
+                ok = own.set_program_options(name, opts)
             except Exception:
                 ok = False
             if not ok:
@@ -1238,9 +1250,9 @@ class MainWindow(Adw.ApplicationWindow):
             found, ids = {}, set()
             for g in games:
                 try:
-                    if achievements.trackable(g, cfg, achievements.find_appid(g)):
+                    if achievements.trackable(g, self._cfg_for(g), achievements.find_appid(g)):
                         ids.add(g.id)
-                    got = achievements.progress(g, cfg)
+                    got = achievements.progress(g, self._cfg_for(g))
                 except Exception:
                     got = None
                 if got is not None:
@@ -1287,7 +1299,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def _fetch_last_icon(self, game) -> None:
         """Download the Steam icon of the most recent unlock (worker thread)."""
-        cfg = self.cfg
+        cfg = self._cfg_for(game)
         appid = achievements.find_appid(game)
         if appid is None:
             return
@@ -1306,7 +1318,7 @@ class MainWindow(Adw.ApplicationWindow):
         game = self.lib.get(game_id)
         if game is None:
             return
-        cfg = self.cfg
+        cfg = self._cfg_for(game)
         appid = achievements.find_appid(game)
         dialog = AchievementsDialog(game.name, cfg.achievements_dir)
         dialog.present(self)
@@ -1489,6 +1501,16 @@ class MainWindow(Adw.ApplicationWindow):
             return True
         self.couch.set_active(False)
         return True
+
+    def _earned_in_hub(self, appid: int) -> dict:
+        """Achievements Game Hub saw unlocked for this Steam appid (worker thread: reads files)."""
+        games = [g for g in self.lib.games()
+                 if (achievements.find_appid(g) or g.steam_appid) == appid] or [None]
+        out: dict = {}
+        for g in games:  # None: only the bottle's files (the game may be uninstalled)
+            for name, u in achievements.read_unlocks(g, self._cfg_for(g), appid).items():
+                out.setdefault(name, u.unlocked_at)
+        return out
 
     def open_controller_test(self) -> None:
         ControllerDialog(self.gamepad, self.bottles, self.toast).present(self)
